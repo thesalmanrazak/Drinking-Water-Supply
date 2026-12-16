@@ -41,8 +41,17 @@ INSERT IGNORE INTO customer_account_transactions
 SELECT supplier_id, customer_id, order_id, 'payment', amount, payment_method,
        reference_no, 'Opening balance payment backfill',
        CONCAT('payment:', id), COALESCE(paid_at, created_at)
-FROM payments
-WHERE status = 'verified' AND amount > 0;
+FROM payments p
+WHERE p.status = 'verified' AND p.amount > 0
+  AND NOT EXISTS (
+      SELECT 1
+      FROM customer_account_transactions existing_tx
+      WHERE existing_tx.supplier_id = p.supplier_id
+        AND existing_tx.customer_id = p.customer_id
+        AND existing_tx.order_id = p.order_id
+        AND existing_tx.entry_type = 'payment'
+        AND existing_tx.amount = p.amount
+  );
 
 -- Set order payment status from the verified amount allocated to each order.
 UPDATE orders o
