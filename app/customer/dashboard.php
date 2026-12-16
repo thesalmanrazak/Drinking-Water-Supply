@@ -134,8 +134,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $customerHeld = max(0, (int)$heldStmt->fetchColumn());
 
                 $lineTotal = $price * $qty;
-                // Deposits are charged only for bottles beyond the customer's existing bottle holdings.
-                $depositDue = max(0, $qty - $customerHeld) * $deposit;
+                if ($empty > $customerHeld) {
+                    throw new Exception('You have only ' . $customerHeld . ' reusable bottle(s) of this size recorded. Please reduce the empty return quantity.');
+                }
+
+                // Returned empties reduce the customer's existing bottle pool before new bottles are issued.
+                // Deposit is charged only for the net additional bottles beyond that remaining pool.
+                $remainingHeldAfterReturn = max(0, $customerHeld - $empty);
+                $depositDue = max(0, $qty - $remainingHeldAfterReturn) * $deposit;
 
                 $items[] = [
                     'product' => $product,
