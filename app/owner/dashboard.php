@@ -2246,6 +2246,7 @@ tbody tr:last-child td {
                                     <th>Order Number</th>
                                     <th>Customer</th>
                                     <th>Amount</th>
+                                    <th>Bottle Deposit</th>
                                     <th>Payment</th>
                                     <th>Order Status</th>
                                     <th>Date</th>
@@ -2257,7 +2258,7 @@ tbody tr:last-child td {
                             <?php if (!$recent_orders): ?>
 
                                 <tr>
-                                    <td colspan="6">No orders found.</td>
+                                    <td colspan="7">No orders found.</td>
                                 </tr>
 
                             <?php else: ?>
@@ -2268,6 +2269,7 @@ tbody tr:last-child td {
                                         <td><strong><?= owner_h($order['order_number']) ?></strong></td>
                                         <td><?= owner_h($order['customer_name'] ?? 'Customer') ?></td>
                                         <td><?= owner_money($order['total']) ?></td>
+                                        <td><?= owner_money($order['bottle_deposit'] ?? 0) ?></td>
                                         <td>
                                             <span class="badge <?= owner_badge($order['payment_status']) ?>">
                                                 <?= owner_h($order['payment_status']) ?>
