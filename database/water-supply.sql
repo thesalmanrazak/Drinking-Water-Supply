@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1:3307
--- Generation Time: Dec 16, 2026 at 07:45 AM
+-- Generation Time: Dec 16, 2026 at 08:11 AM
 -- Server version: 11.4.9-MariaDB
 -- PHP Version: 8.3.28
 
@@ -150,7 +150,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   KEY `idx_customer_orders` (`customer_id`,`created_at`),
   KEY `idx_supplier_orders` (`supplier_id`,`order_status`),
   KEY `idx_orders_rider_status` (`rider_id`,`order_status`)
-) ENGINE=MyISAM AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `orders`
@@ -158,7 +158,8 @@ CREATE TABLE IF NOT EXISTS `orders` (
 
 INSERT INTO `orders` (`id`, `supplier_id`, `customer_id`, `user_id`, `rider_id`, `assigned_at`, `order_number`, `address_id`, `delivery_address`, `subtotal`, `bottle_deposit`, `delivery_fee`, `total`, `payment_method`, `payment_status`, `order_status`, `notes`, `created_at`, `updated_at`) VALUES
 (1, 1, 1, 4, 3, '2026-12-16 11:56:19', 'WS-20261216-531912', 1, 'Home - Flat no 4.2, 3C, Street 2, Badar Commercial, Karachi', 850.00, 0.00, 0.00, 850.00, 'easypaisa', 'pending', 'delivered', 'Time per daydo', '2026-12-16 06:16:11', '2026-12-16 07:08:29'),
-(2, 1, 1, 4, 3, '2026-12-16 12:35:41', 'WS-20261216-22129F', 2, 'Shop - Shop No.1, Street 10, Badar Commercial, Karachi', 300.00, 100.00, 0.00, 400.00, 'cash', 'pending', 'out_for_delivery', 'cash on delivery at shop, 2bottle 1 empty', '2026-12-16 07:35:24', '2026-12-16 07:36:51');
+(2, 1, 1, 4, 3, '2026-12-16 12:35:41', 'WS-20261216-22129F', 2, 'Shop - Shop No.1, Street 10, Badar Commercial, Karachi', 300.00, 100.00, 0.00, 400.00, 'cash', 'pending', 'out_for_delivery', 'cash on delivery at shop, 2bottle 1 empty', '2026-12-16 07:35:24', '2026-12-16 07:36:51'),
+(3, 1, 1, 4, 3, '2026-12-16 13:09:44', 'WS-20261216-5AE93D', 1, 'Home - Flat no 4.2, 3C, Street 2, Badar Commercial, Karachi', 900.00, 300.00, 0.00, 1200.00, 'cash', 'pending', 'out_for_delivery', 'dasdfds', '2026-12-16 08:09:32', '2026-12-16 08:10:46');
 
 -- --------------------------------------------------------
 
@@ -180,7 +181,7 @@ CREATE TABLE IF NOT EXISTS `order_items` (
   `line_total` decimal(12,2) NOT NULL DEFAULT 0.00,
   PRIMARY KEY (`id`),
   KEY `idx_order_items_order` (`order_id`)
-) ENGINE=MyISAM AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `order_items`
@@ -189,7 +190,8 @@ CREATE TABLE IF NOT EXISTS `order_items` (
 INSERT INTO `order_items` (`id`, `order_id`, `product_id`, `product_name`, `size_liters`, `quantity`, `empty_bottles_returned`, `unit_price`, `bottle_deposit`, `line_total`) VALUES
 (1, 1, 2, '19 Liter Water Bottle', 19.00, 5, 2, 150.00, 100.00, 750.00),
 (2, 1, 1, '11 Liter Water Bottle', 11.00, 1, 1, 100.00, 50.00, 100.00),
-(3, 2, 2, '19 Liter Water Bottle', 19.00, 2, 1, 150.00, 100.00, 300.00);
+(3, 2, 2, '19 Liter Water Bottle', 19.00, 2, 1, 150.00, 100.00, 300.00),
+(4, 3, 2, '19 Liter Water Bottle', 19.00, 6, 3, 150.00, 100.00, 900.00);
 
 -- --------------------------------------------------------
 
@@ -212,7 +214,7 @@ CREATE TABLE IF NOT EXISTS `payments` (
   PRIMARY KEY (`id`),
   KEY `idx_customer_payments` (`customer_id`,`created_at`),
   KEY `idx_payment_order` (`order_id`)
-) ENGINE=MyISAM AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `payments`
@@ -220,7 +222,8 @@ CREATE TABLE IF NOT EXISTS `payments` (
 
 INSERT INTO `payments` (`id`, `supplier_id`, `customer_id`, `order_id`, `amount`, `payment_method`, `reference_no`, `status`, `paid_at`, `created_at`) VALUES
 (1, 1, 1, 1, 850.00, 'easypaisa', NULL, 'pending', NULL, '2026-12-16 06:16:11'),
-(2, 1, 1, 2, 400.00, 'cash', NULL, 'pending', NULL, '2026-12-16 07:35:24');
+(2, 1, 1, 2, 400.00, 'cash', NULL, 'pending', NULL, '2026-12-16 07:35:24'),
+(3, 1, 1, 3, 1200.00, 'cash', NULL, 'pending', NULL, '2026-12-16 08:09:32');
 
 -- --------------------------------------------------------
 
@@ -273,7 +276,7 @@ CREATE TABLE IF NOT EXISTS `rider_cash_collections` (
   UNIQUE KEY `unique_cash_payment` (`payment_id`),
   KEY `idx_rider_collections` (`rider_id`,`supplier_id`),
   KEY `idx_cash_handover` (`handover_id`)
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -298,7 +301,7 @@ CREATE TABLE IF NOT EXISTS `rider_cash_handovers` (
   UNIQUE KEY `handover_number` (`handover_number`),
   KEY `idx_handover_rider` (`rider_id`,`supplier_id`),
   KEY `idx_handover_status` (`status`)
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -316,7 +319,7 @@ CREATE TABLE IF NOT EXISTS `rider_cash_handover_items` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `unique_handover_collection` (`collection_id`),
   KEY `idx_handover_items` (`handover_id`)
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -336,7 +339,14 @@ CREATE TABLE IF NOT EXISTS `rider_inventory` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `unique_rider_product` (`supplier_id`,`rider_id`,`product_id`),
   KEY `idx_rider_inventory` (`rider_id`,`supplier_id`)
-) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `rider_inventory`
+--
+
+INSERT INTO `rider_inventory` (`id`, `supplier_id`, `rider_id`, `product_id`, `full_bottles`, `empty_bottles`, `updated_at`) VALUES
+(1, 1, 3, 2, 5, 0, '2026-12-16 07:54:48');
 
 -- --------------------------------------------------------
 
@@ -363,7 +373,7 @@ CREATE TABLE IF NOT EXISTS `stock_movements` (
   KEY `idx_stock_supplier` (`supplier_id`,`created_at`),
   KEY `idx_stock_rider` (`rider_id`,`created_at`),
   KEY `idx_stock_order` (`order_id`)
-) ENGINE=MyISAM AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=4 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `stock_movements`
@@ -371,7 +381,8 @@ CREATE TABLE IF NOT EXISTS `stock_movements` (
 
 INSERT INTO `stock_movements` (`id`, `supplier_id`, `product_id`, `movement_type`, `rider_id`, `order_id`, `from_location`, `to_location`, `full_quantity`, `empty_quantity`, `notes`, `created_by`, `created_at`) VALUES
 (1, 1, 1, 'opening', NULL, NULL, NULL, 'supplier', 10, 10, 'Initial supplier stock', 2, '2026-12-16 07:29:08'),
-(2, 1, 2, 'opening', NULL, NULL, NULL, 'supplier', 6, 6, 'Initial supplier stock', 2, '2026-12-16 07:29:18');
+(2, 1, 2, 'opening', NULL, NULL, NULL, 'supplier', 6, 6, 'Initial supplier stock', 2, '2026-12-16 07:29:18'),
+(3, 1, 2, 'issue_to_rider', 3, NULL, 'supplier', 'rider', 5, 0, 'Full bottles issued to rider', 2, '2026-12-16 07:54:48');
 
 -- --------------------------------------------------------
 
@@ -418,7 +429,7 @@ CREATE TABLE IF NOT EXISTS `supplier_inventory` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `unique_supplier_product` (`supplier_id`,`product_id`),
   KEY `idx_supplier_inventory` (`supplier_id`)
-) ENGINE=MyISAM AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=3 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `supplier_inventory`
@@ -426,7 +437,7 @@ CREATE TABLE IF NOT EXISTS `supplier_inventory` (
 
 INSERT INTO `supplier_inventory` (`id`, `supplier_id`, `product_id`, `full_bottles`, `empty_bottles`, `updated_at`) VALUES
 (1, 1, 1, 10, 10, '2026-12-16 07:29:08'),
-(2, 1, 2, 6, 6, '2026-12-16 07:29:18');
+(2, 1, 2, 1, 6, '2026-12-16 07:54:48');
 
 -- --------------------------------------------------------
 
