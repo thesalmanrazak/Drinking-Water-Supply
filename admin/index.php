@@ -109,7 +109,7 @@ if ($detailType === 'customer' && $detailId > 0) {
     }
 } elseif ($detailType === 'rider' && $detailId > 0) {
     $detail = ma_one("
-      SELECT u.id,u.name,u.phone,u.email,u.status,u.created_at,s.business_name,s.id supplier_id
+      SELECT u.id,u.name,u.phone,u.email,u.status,u.profile_image,u.created_at,s.business_name,s.id supplier_id
       FROM users u LEFT JOIN suppliers s ON s.id=u.supplier_id
       WHERE u.id=? AND u.role='rider'
     ", [$detailId]);
@@ -193,7 +193,7 @@ if (!$detail) {
           ORDER BY u.name LIMIT 300", [$search,$like,$like,$like]);
         break;
       case 'riders':
-        $rows = ma_all("SELECT u.id,u.name,u.phone,u.email,u.status,u.created_at,s.business_name,
+        $rows = ma_all("SELECT u.id,u.name,u.phone,u.email,u.status,u.profile_image,u.created_at,s.business_name,
           (SELECT COUNT(*) FROM orders o WHERE o.rider_id=u.id) order_count,
           (SELECT COUNT(*) FROM orders o WHERE o.rider_id=u.id AND o.order_status='delivered') delivered_count,
           (SELECT COALESCE(SUM(rc.amount),0) FROM rider_cash_collections rc WHERE rc.rider_id=u.id) cash_collected
@@ -367,6 +367,7 @@ h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 14px}h3{font-size:
    <section class="panel"><h2><?= e($detail['name']) ?> · <?= e($detail['phone']) ?></h2><div class="detail-grid">
     <div class="fact"><span>Supplier</span><strong><?= e($detail['business_name'] ?: '—') ?></strong></div>
     <div class="fact"><span>Status</span><strong><?= ma_status($detail['status']) ?></strong></div>
+    <div class="fact"><span>Profile picture</span><strong><?php if(!empty($detail['profile_image'])): ?><img src="<?= e(profile_image_url($detail['profile_image'], (int)$detail['id'])) ?>" alt="Rider profile" style="width:72px;height:72px;object-fit:cover;border-radius:50%;"><?php else: ?>Not uploaded<?php endif; ?></strong></div>
     <div class="fact"><span>Email</span><strong><?= e($detail['email'] ?: '—') ?></strong></div>
     <div class="fact"><span>Joined</span><strong><?= e(ma_date($detail['created_at'])) ?></strong></div>
    </div></section>
@@ -418,7 +419,7 @@ h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 14px}h3{font-size:
   <?php elseif($tab==='customers'): ?>
    <table><tr><th>Photo</th><th>Customer</th><th>Phone</th><th>Supplier</th><th>Status</th><th>Credit</th><th>Charged</th><th>Paid</th><th>Outstanding</th><th></th></tr><?php foreach($rows as $r): ?><tr><td><?php if(!empty($r['profile_image'])): ?><img src="<?= e(profile_image_url($r['profile_image'], (int)$r['user_id'])) ?>" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:50%;"><?php else: ?>—<?php endif; ?></td><td><?= e($r['name']) ?></td><td><?= e($r['phone']) ?></td><td><?= e($r['business_name']) ?></td><td><?= ma_status($r['status']) ?></td><td><?= (int)$r['credit_allowed']?'Enabled':'Disabled' ?></td><td><?= ma_money($r['charged']) ?></td><td><?= ma_money($r['paid']) ?></td><td><strong><?= ma_money($r['outstanding']) ?></strong></td><td><a href="?view=customer&id=<?= (int)$r['customer_id'] ?>">View</a></td></tr><?php endforeach; ?></table>
   <?php elseif($tab==='riders'): ?>
-   <table><tr><th>Rider</th><th>Phone</th><th>Supplier</th><th>Status</th><th>Orders</th><th>Delivered</th><th>Cash collected</th><th></th></tr><?php foreach($rows as $r): ?><tr><td><?= e($r['name']) ?></td><td><?= e($r['phone']) ?></td><td><?= e($r['business_name']) ?></td><td><?= ma_status($r['status']) ?></td><td><?= (int)$r['order_count'] ?></td><td><?= (int)$r['delivered_count'] ?></td><td><?= ma_money($r['cash_collected']) ?></td><td><a href="?view=rider&id=<?= (int)$r['id'] ?>">View</a></td></tr><?php endforeach; ?></table>
+   <table><tr><th>Photo</th><th>Rider</th><th>Phone</th><th>Supplier</th><th>Status</th><th>Orders</th><th>Delivered</th><th>Cash collected</th><th></th></tr><?php foreach($rows as $r): ?><tr><td><?php if(!empty($r['profile_image'])): ?><img src="<?= e(profile_image_url($r['profile_image'], (int)$r['id'])) ?>" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:50%;"><?php else: ?>—<?php endif; ?></td><td><?= e($r['name']) ?></td><td><?= e($r['phone']) ?></td><td><?= e($r['business_name']) ?></td><td><?= ma_status($r['status']) ?></td><td><?= (int)$r['order_count'] ?></td><td><?= (int)$r['delivered_count'] ?></td><td><?= ma_money($r['cash_collected']) ?></td><td><a href="?view=rider&id=<?= (int)$r['id'] ?>">View</a></td></tr><?php endforeach; ?></table>
   <?php elseif($tab==='orders'): ?>
    <table><tr><th>Order</th><th>Supplier</th><th>Customer</th><th>Phone</th><th>Rider</th><th>Order status</th><th>Payment</th><th>Total</th><th>Date</th></tr><?php foreach($rows as $r): ?><tr><td><?= e($r['order_number']) ?></td><td><?= e($r['business_name']) ?></td><td><?= e($r['customer_name']) ?></td><td><?= e($r['customer_phone']) ?></td><td><?= e($r['rider_name'] ?: '—') ?></td><td><?= ma_status($r['order_status']) ?></td><td><?= ma_status($r['payment_status']) ?></td><td><?= ma_money($r['total']) ?></td><td><?= e(ma_date($r['created_at'])) ?></td></tr><?php endforeach; ?></table>
   <?php elseif($tab==='payments'): ?>
