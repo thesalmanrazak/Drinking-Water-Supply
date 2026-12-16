@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/functions.php';
+require_once __DIR__ . '/../includes/profile-images.php';
 
 require_role('master_admin');
 
@@ -72,7 +73,7 @@ $detail = null;
 if ($detailType === 'customer' && $detailId > 0) {
     $detail = ma_one("
       SELECT c.id customer_id,c.customer_code,c.credit_allowed,c.notes customer_notes,c.approved_at,
-             u.id user_id,u.name,u.phone,u.email,u.status,u.created_at,
+             u.id user_id,u.name,u.phone,u.email,u.status,u.profile_image,u.created_at,
              s.id supplier_id,s.business_name,s.owner_name
       FROM customers c
       JOIN users u ON u.id=c.user_id
@@ -180,7 +181,7 @@ if (!$detail) {
         break;
       case 'customers':
         $rows = ma_all("SELECT c.id customer_id,c.customer_code,c.credit_allowed,c.created_at,
-          u.name,u.phone,u.email,u.status,s.business_name,
+          u.id user_id,u.name,u.phone,u.email,u.status,u.profile_image,s.business_name,
           COALESCE(a.charged,0) charged,COALESCE(a.paid,0) paid,COALESCE(a.balance,0) outstanding
           FROM customers c JOIN users u ON u.id=c.user_id LEFT JOIN suppliers s ON s.id=c.supplier_id
           LEFT JOIN (SELECT customer_id,
@@ -341,6 +342,7 @@ h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 14px}h3{font-size:
      <div class="fact"><span>Supplier</span><strong><?= e($detail['business_name'] ?? '—') ?></strong></div>
      <div class="fact"><span>Account status</span><strong><?= ma_status($detail['status']) ?></strong></div>
      <div class="fact"><span>Credit permission</span><strong><?= (int)$detail['credit_allowed'] ? 'Enabled' : 'Disabled' ?></strong></div>
+     <div class="fact"><span>Profile picture</span><strong><?php if(!empty($detail['profile_image'])): ?><img src="<?= e(profile_image_url($detail['profile_image'], (int)$detail['user_id'])) ?>" alt="Customer profile" style="width:72px;height:72px;object-fit:cover;border-radius:50%;"><?php else: ?>Not uploaded<?php endif; ?></strong></div>
      <div class="fact"><span>Total charged</span><strong><?= ma_money($detail['account']['charged']) ?></strong></div>
      <div class="fact"><span>Total paid / credited</span><strong><?= ma_money($detail['account']['credited']) ?></strong></div>
      <div class="fact"><span>Outstanding</span><strong><?= ma_money($detail['account']['outstanding']) ?></strong></div>
@@ -414,7 +416,7 @@ h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 14px}h3{font-size:
   <?php if($tab==='suppliers'): ?>
    <table><tr><th>Business</th><th>Owner</th><th>Phone</th><th>Customers</th><th>Riders</th><th>Orders</th><th>Status</th><th></th></tr><?php foreach($rows as $r): ?><tr><td><?= e($r['business_name']) ?></td><td><?= e($r['owner_name']) ?></td><td><?= e($r['phone']) ?></td><td><?= (int)$r['customer_count'] ?></td><td><?= (int)$r['rider_count'] ?></td><td><?= (int)$r['order_count'] ?></td><td><?= ma_status($r['status']) ?></td><td><a href="?view=supplier&id=<?= (int)$r['id'] ?>">View</a></td></tr><?php endforeach; ?></table>
   <?php elseif($tab==='customers'): ?>
-   <table><tr><th>Customer</th><th>Phone</th><th>Supplier</th><th>Status</th><th>Credit</th><th>Charged</th><th>Paid</th><th>Outstanding</th><th></th></tr><?php foreach($rows as $r): ?><tr><td><?= e($r['name']) ?></td><td><?= e($r['phone']) ?></td><td><?= e($r['business_name']) ?></td><td><?= ma_status($r['status']) ?></td><td><?= (int)$r['credit_allowed']?'Enabled':'Disabled' ?></td><td><?= ma_money($r['charged']) ?></td><td><?= ma_money($r['paid']) ?></td><td><strong><?= ma_money($r['outstanding']) ?></strong></td><td><a href="?view=customer&id=<?= (int)$r['customer_id'] ?>">View</a></td></tr><?php endforeach; ?></table>
+   <table><tr><th>Photo</th><th>Customer</th><th>Phone</th><th>Supplier</th><th>Status</th><th>Credit</th><th>Charged</th><th>Paid</th><th>Outstanding</th><th></th></tr><?php foreach($rows as $r): ?><tr><td><?php if(!empty($r['profile_image'])): ?><img src="<?= e(profile_image_url($r['profile_image'], (int)$r['user_id'])) ?>" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:50%;"><?php else: ?>—<?php endif; ?></td><td><?= e($r['name']) ?></td><td><?= e($r['phone']) ?></td><td><?= e($r['business_name']) ?></td><td><?= ma_status($r['status']) ?></td><td><?= (int)$r['credit_allowed']?'Enabled':'Disabled' ?></td><td><?= ma_money($r['charged']) ?></td><td><?= ma_money($r['paid']) ?></td><td><strong><?= ma_money($r['outstanding']) ?></strong></td><td><a href="?view=customer&id=<?= (int)$r['customer_id'] ?>">View</a></td></tr><?php endforeach; ?></table>
   <?php elseif($tab==='riders'): ?>
    <table><tr><th>Rider</th><th>Phone</th><th>Supplier</th><th>Status</th><th>Orders</th><th>Delivered</th><th>Cash collected</th><th></th></tr><?php foreach($rows as $r): ?><tr><td><?= e($r['name']) ?></td><td><?= e($r['phone']) ?></td><td><?= e($r['business_name']) ?></td><td><?= ma_status($r['status']) ?></td><td><?= (int)$r['order_count'] ?></td><td><?= (int)$r['delivered_count'] ?></td><td><?= ma_money($r['cash_collected']) ?></td><td><a href="?view=rider&id=<?= (int)$r['id'] ?>">View</a></td></tr><?php endforeach; ?></table>
   <?php elseif($tab==='orders'): ?>
