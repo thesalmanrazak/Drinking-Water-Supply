@@ -37,7 +37,7 @@ FROM (
     UNION ALL SELECT 'Test Rider 03', '+923007777777'
     UNION ALL SELECT 'Test Rider 04', '+923008888888'
     UNION ALL SELECT 'Test Rider 05', '+923009999999'
-    UNION ALL SELECT 'Test Rider 06', '+923001234567'
+    UNION ALL SELECT 'Test Rider 06', '+923001010101'
 ) AS rider
 WHERE @supplier_id IS NOT NULL
   AND NOT EXISTS (
@@ -75,9 +75,80 @@ WHERE @supplier_id IS NOT NULL
   );
 
 -- ------------------------------------------------------------
--- 3. Add opening stock only where a supplier inventory row
---    does not already exist. Existing 11L/19L stock is preserved.
---    New 30L product receives 100 full + 100 empty bottles.
+-- 3. Add test stock.
+-- Existing inventory is topped up ONCE by a clearly logged
+-- adjustment, so there is enough stock to issue to Mangsi.
+-- New inventory rows are initialized with 100/100 for 30L.
+-- The marker prevents duplicate top-ups on subsequent runs.
+-- ------------------------------------------------------------
+
+INSERT INTO supplier_inventory
+    (supplier_id, product_id, full_bottles, empty_bottles)
+SELECT
+    @supplier_id, p.id, 0, 0
+FROM products p
+WHERE p.supplier_id = @supplier_id
+  AND p.size_liters IN (11.00, 19.00, 30.00)
+  AND NOT EXISTS (
+      SELECT 1 FROM supplier_inventory si
+      WHERE si.supplier_id = @supplier_id
+        AND si.product_id = p.id
+  );
+
+-- One-time test stock top-up: +50 full and +50 empty for 11L/19L.
+-- 30L gets +100 full and +100 empty.
+UPDATE supplier_inventory si
+JOIN products p
+  ON p.id = si.product_id
+ AND p.supplier_id = si.supplier_id
+SET
+    si.full_bottles = si.full_bottles +
+        CASE WHEN p.size_liters = 30.00 THEN 100 ELSE 50 END,
+    si.empty_bottles = si.empty_bottles +
+        CASE WHEN p.size_liters = 30.00 THEN 100 ELSE 50 END
+WHERE si.supplier_id = @supplier_id
+  AND p.size_liters IN (11.00, 19.00, 30.00)
+  AND NOT EXISTS (
+      SELECT 1
+      FROM stock_movements sm
+      WHERE sm.supplier_id = si.supplier_id
+        AND sm.product_id = si.product_id
+        AND sm.movement_type = 'adjustment'
+        AND sm.notes = 'TEST SEED TOP-UP 2026-12-16'
+  );
+
+-- Record the one-time additions in the stock ledger.
+INSERT INTO stock_movements
+    (supplier_id, product_id, movement_type,
+     from_location, to_location,
+     full_quantity, empty_quantity, notes, created_by)
+SELECT
+    si.supplier_id,
+    si.product_id,
+    'adjustment',
+    'supplier',
+    'supplier',
+    CASE WHEN p.size_liters = 30.00 THEN 100 ELSE 50 END,
+    CASE WHEN p.size_liters = 30.00 THEN 100 ELSE 50 END,
+    'TEST SEED TOP-UP 2026-12-16',
+    NULL
+FROM supplier_inventory si
+JOIN products p
+  ON p.id = si.product_id
+ AND p.supplier_id = si.supplier_id
+WHERE si.supplier_id = @supplier_id
+  AND p.size_liters IN (11.00, 19.00, 30.00)
+  AND NOT EXISTS (
+      SELECT 1
+      FROM stock_movements sm
+      WHERE sm.supplier_id = si.supplier_id
+        AND sm.product_id = si.product_id
+        AND sm.movement_type = 'adjustment'
+        AND sm.notes = 'TEST SEED TOP-UP 2026-12-16'
+  );
+
+-- ------------------------------------------------------------
+-- 4. Add opening stock only if a product has no opening entry.
 -- ------------------------------------------------------------
 
 INSERT INTO supplier_inventory
@@ -130,7 +201,7 @@ WHERE si.supplier_id = @supplier_id
 COMMIT;
 
 -- ------------------------------------------------------------
--- 4. Verification results
+-- 5. Verification results
 -- ------------------------------------------------------------
 
 SELECT id, name, phone, role, status
