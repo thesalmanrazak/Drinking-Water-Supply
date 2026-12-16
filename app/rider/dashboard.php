@@ -1750,6 +1750,9 @@ button, input {
 
                                 <div class="order-total">
                                     Order Total: <?= rider_money($order['total']) ?>
+                                    <div style="margin-top:5px;font-size:12px;font-weight:500;color:#64748b;">
+                                        Bottle Deposit Included: <?= rider_money($order['bottle_deposit'] ?? 0) ?>
+                                    </div>
                                 </div>
 
                                 <div style="margin-top:12px;font-size:12px;color:#64748b;">
