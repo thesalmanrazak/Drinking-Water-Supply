@@ -65,7 +65,7 @@ LEFT JOIN (
 ) a ON a.order_id = o.id
 SET o.payment_status = CASE
     WHEN COALESCE(a.paid_total, 0) >= o.total THEN 'paid'
-    WHEN COALESCE(a.net_paid, 0) > 0 THEN 'partial'
+    WHEN COALESCE(a.paid_total, 0) > 0 THEN 'partial'
     ELSE 'pending'
 END
 WHERE o.order_status <> 'cancelled';
