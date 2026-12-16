@@ -2,6 +2,7 @@
 <?php
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/profile-images.php';
 
 $required_role = 'owner';
 require_once __DIR__ . '/../../includes/role-check.php';
@@ -10,6 +11,10 @@ $user = current_user();
 
 $supplier_id = (int)($user['supplier_id'] ?? 0);
 $owner_id = (int)($user['id'] ?? 0);
+
+$ownerProfileStmt = $pdo->prepare("SELECT profile_image FROM users WHERE id = ? AND supplier_id = ? AND role = 'owner' LIMIT 1");
+$ownerProfileStmt->execute([$owner_id, $supplier_id]);
+$user['profile_image'] = $ownerProfileStmt->fetchColumn() ?: null;
 
 if ($supplier_id <= 0) {
     exit('Your owner account is not connected to a supplier.');
@@ -24,7 +29,8 @@ $allowed_tabs = [
     'riders',
     'products',
     'payments',
-    'inventory'
+    'inventory',
+    'settings'
 ];
 
 if (!in_array($tab, $allowed_tabs, true)) {
@@ -99,6 +105,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
 
         switch ($action) {
+
+            case 'upload_profile_image':
+                profile_image_upload($pdo, $owner_id, 'owner', $supplier_id, $_FILES['profile_image'] ?? []);
+                redirect(owner_url('settings') . '&success=' . urlencode('Profile picture updated successfully.'));
+                break;
 
             /*
             |--------------------------------------------------------------------------
@@ -2311,6 +2322,10 @@ tbody tr:last-child td {
         <div class="sidebar-section">Account</div>
 
         <nav class="sidebar-nav">
+            <a href="<?= owner_url('settings') ?>" class="sidebar-link <?= $tab === 'settings' ? 'active' : '' ?>">
+                <span class="sidebar-icon">⚙</span>
+                <span>Profile Settings</span>
+            </a>
             <a href="<?= e(app_url('auth/logout.php')) ?>" class="sidebar-link">
                 <span class="sidebar-icon">⇥</span>
                 <span>Logout</span>
@@ -2320,7 +2335,11 @@ tbody tr:last-child td {
         <div class="sidebar-bottom">
             <div class="sidebar-profile">
                 <div class="profile-avatar">
-                    <?= strtoupper(substr($user['name'] ?? 'O', 0, 1)) ?>
+                    <?php if (!empty($user['profile_image'])): ?>
+                        <img src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture">
+                    <?php else: ?>
+                        <?= strtoupper(substr($user['name'] ?? 'O', 0, 1)) ?>
+                    <?php endif; ?>
                 </div>
                 <div class="profile-details">
                     <strong><?= owner_h($user['name'] ?? 'Owner') ?></strong>
@@ -2364,7 +2383,11 @@ tbody tr:last-child td {
 
                 <div class="topbar-user">
                     <div class="profile-avatar">
-                        <?= strtoupper(substr($user['name'] ?? 'O', 0, 1)) ?>
+                        <?php if (!empty($user['profile_image'])): ?>
+                            <img src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture">
+                        <?php else: ?>
+                            <?= strtoupper(substr($user['name'] ?? 'O', 0, 1)) ?>
+                        <?php endif; ?>
                     </div>
                     <strong><?= owner_h($user['name'] ?? 'Owner') ?></strong>
                 </div>
@@ -3274,6 +3297,34 @@ tbody tr:last-child td {
 
                     </div>
 
+                </section>
+
+
+            <?php elseif ($tab === 'settings'): ?>
+
+                <div class="page-heading">
+                    <div>
+                        <h1>Profile Settings</h1>
+                        <p>Update your owner profile picture.</p>
+                    </div>
+                </div>
+
+                <section class="panel">
+                    <div class="panel-heading">
+                        <div><h2>Profile picture</h2><p>Only you and Master Admin can view this picture.</p></div>
+                    </div>
+                    <?php if (!empty($user['profile_image'])): ?>
+                        <img class="account-profile-image" src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture">
+                    <?php endif; ?>
+                    <form method="POST" enctype="multipart/form-data" class="compact-form">
+                        <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                        <input type="hidden" name="action" value="upload_profile_image">
+                        <div class="field">
+                            <label>Choose image (JPG, PNG or WebP · max 5 MB)</label>
+                            <input type="file" name="profile_image" accept="image/jpeg,image/png,image/webp" required>
+                        </div>
+                        <button type="submit" class="primary-btn">Upload profile picture</button>
+                    </form>
                 </section>
 
 
