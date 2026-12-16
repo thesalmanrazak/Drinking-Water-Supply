@@ -723,7 +723,7 @@ button:disabled {
     min-height: 72px;
     padding: 8px 12px max(8px, env(safe-area-inset-bottom));
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     background: rgba(255,255,255,.97);
     border-top: 1px solid var(--line);
     box-shadow: 0 -5px 20px rgba(25,50,60,.04);
