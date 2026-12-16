@@ -345,6 +345,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
             }
 
+            /* Add the delivered order to the customer's running account balance. */
+
+            $accountCharge = $pdo->prepare("
+                INSERT INTO customer_account_transactions
+                (supplier_id, customer_id, order_id, entry_type, amount, notes, transaction_key)
+                VALUES (?, ?, ?, 'charge', ?, ?, ?)
+                ON DUPLICATE KEY UPDATE transaction_key = VALUES(transaction_key)
+            ");
+            $accountCharge->execute([
+                $supplier_id,
+                (int)$order['customer_id'],
+                $order_id,
+                (float)$order['total'],
+                'Delivered order ' . $order['order_number'],
+                'order:' . $order_id
+            ]);
+
             /* Mark cash payment as verified */
 
             if (
