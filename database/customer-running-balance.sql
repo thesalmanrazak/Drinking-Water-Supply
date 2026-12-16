@@ -58,14 +58,13 @@ UPDATE orders o
 LEFT JOIN (
     SELECT order_id,
            SUM(CASE WHEN entry_type IN ('payment','credit_adjustment') THEN amount
-                    WHEN entry_type IN ('charge','debit_adjustment') THEN -amount
-                    ELSE 0 END) AS net_paid
+                    ELSE 0 END) AS paid_total
     FROM customer_account_transactions
     WHERE order_id IS NOT NULL
     GROUP BY order_id
 ) a ON a.order_id = o.id
 SET o.payment_status = CASE
-    WHEN COALESCE(a.net_paid, 0) >= o.total THEN 'paid'
+    WHEN COALESCE(a.paid_total, 0) >= o.total THEN 'paid'
     WHEN COALESCE(a.net_paid, 0) > 0 THEN 'partial'
     ELSE 'pending'
 END
