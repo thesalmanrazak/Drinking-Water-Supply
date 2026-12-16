@@ -238,20 +238,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $paymentMethod
             ]);
 
-            $chargeStmt = $pdo->prepare("
-                INSERT INTO customer_account_transactions
-                (supplier_id, customer_id, order_id, entry_type, amount, notes, transaction_key)
-                VALUES (?, ?, ?, 'charge', ?, ?, ?)
-            ");
-            $chargeStmt->execute([
-                $supplierId,
-                $customerId,
-                $orderId,
-                $grandTotal,
-                'Order charge ' . $orderNumber,
-                'order:' . $orderId
-            ]);
-
             $pdo->commit();
 
             $_SESSION['customer_flash'] =
