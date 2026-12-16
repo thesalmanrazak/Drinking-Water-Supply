@@ -2340,7 +2340,7 @@ tbody tr:last-child td {
             <div class="sidebar-profile">
                 <div class="profile-avatar">
                     <?php if (!empty($user['profile_image'])): ?>
-                        <img src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture">
+                        <a href="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block;"><img src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture"></a>
                     <?php else: ?>
                         <?= strtoupper(substr($user['name'] ?? 'O', 0, 1)) ?>
                     <?php endif; ?>
@@ -2388,7 +2388,7 @@ tbody tr:last-child td {
                 <div class="topbar-user">
                     <div class="profile-avatar">
                         <?php if (!empty($user['profile_image'])): ?>
-                            <img src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture">
+                            <a href="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block;"><img src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture"></a>
                         <?php else: ?>
                             <?= strtoupper(substr($user['name'] ?? 'O', 0, 1)) ?>
                         <?php endif; ?>
@@ -3318,7 +3318,7 @@ tbody tr:last-child td {
                         <div><h2>Profile picture</h2><p>Only you and Master Admin can view this picture.</p></div>
                     </div>
                     <?php if (!empty($user['profile_image'])): ?>
-                        <img class="account-profile-image" src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture">
+                        <a href="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block;"><img class="account-profile-image" src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture"></a>
                     <?php endif; ?>
                     <form method="POST" enctype="multipart/form-data" class="compact-form">
                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
