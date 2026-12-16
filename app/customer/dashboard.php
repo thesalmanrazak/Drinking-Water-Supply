@@ -47,7 +47,7 @@ if (!$customer) {
 $customerId = (int)$customer['id'];
 $tab = $_GET['tab'] ?? 'home';
 
-$allowedTabs = ['home', 'order', 'history', 'bottles', 'settings'];
+$allowedTabs = ['home', 'order', 'history', 'bottles', 'account', 'settings'];
 
 if (!in_array($tab, $allowedTabs, true)) {
     $tab = 'home';
@@ -238,6 +238,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $paymentMethod
             ]);
 
+            $chargeStmt = $pdo->prepare("
+                INSERT INTO customer_account_transactions
+                (supplier_id, customer_id, order_id, entry_type, amount, notes, transaction_key)
+                VALUES (?, ?, ?, 'charge', ?, ?, ?)
+            ");
+            $chargeStmt->execute([
+                $supplierId,
+                $customerId,
+                $orderId,
+                $grandTotal,
+                'Order charge ' . $orderNumber,
+                'order:' . $orderId
+            ]);
+
             $pdo->commit();
 
             $_SESSION['customer_flash'] =
@@ -334,13 +348,16 @@ $stmt = $pdo->prepare(
 $stmt->execute([$customerId]);
 $activeOrders = (int)$stmt->fetchColumn();
 
-$stmt = $pdo->prepare(
-    "SELECT COALESCE(SUM(total), 0) FROM orders
-     WHERE customer_id = ? AND payment_status = 'pending'
-     AND order_status != 'cancelled'"
-);
-$stmt->execute([$customerId]);
-$pendingAmount = (float)$stmt->fetchColumn();
+$stmt = $pdo->prepare("
+    SELECT COALESCE(SUM(CASE
+        WHEN entry_type IN ('charge','debit_adjustment') THEN amount
+        WHEN entry_type IN ('payment','credit_adjustment') THEN -amount
+        ELSE 0 END), 0)
+    FROM customer_account_transactions
+    WHERE supplier_id = ? AND customer_id = ?
+");
+$stmt->execute([$supplierId, $customerId]);
+$pendingAmount = max(0, (float)$stmt->fetchColumn());
 
 $stmt = $pdo->prepare(
     "SELECT * FROM orders WHERE customer_id = ?
@@ -362,15 +379,25 @@ $stmt = $pdo->prepare("\n    SELECT order_number, bottle_deposit, order_status, 
 $stmt->execute([$customerId]);
 $customerDepositHistory = $stmt->fetchAll();
 
-$stmt = $pdo->prepare(
-    "SELECT p.*, o.order_number
-     FROM payments p
-     LEFT JOIN orders o ON o.id = p.order_id
-     WHERE p.customer_id = ?
-     ORDER BY p.id DESC LIMIT 10"
-);
-$stmt->execute([$customerId]);
-$payments = $stmt->fetchAll();
+$stmt = $pdo->prepare("
+    SELECT t.*, o.order_number
+    FROM customer_account_transactions t
+    LEFT JOIN orders o ON o.id = t.order_id
+    WHERE t.supplier_id = ? AND t.customer_id = ?
+    ORDER BY t.id DESC LIMIT 100
+");
+$stmt->execute([$supplierId, $customerId]);
+$accountTransactions = $stmt->fetchAll();
+
+$accountStmt = $pdo->prepare("
+    SELECT
+        COALESCE(SUM(CASE WHEN entry_type IN ('charge','debit_adjustment') THEN amount ELSE 0 END),0) AS total_charged,
+        COALESCE(SUM(CASE WHEN entry_type IN ('payment','credit_adjustment') THEN amount ELSE 0 END),0) AS total_paid
+    FROM customer_account_transactions
+    WHERE supplier_id = ? AND customer_id = ?
+");
+$accountStmt->execute([$supplierId, $customerId]);
+$accountSummary = $accountStmt->fetch();
 
 $firstName = explode(' ', trim($user['name']))[0] ?? $user['name'];
 $today = date('l, d F Y');
@@ -439,7 +466,7 @@ function customer_status_label($status) {
                 <div>
                     <span>Outstanding amount</span>
                     <h2><?= e(format_money($pendingAmount)) ?></h2>
-                    <small>Orders awaiting payment</small>
+                    <small>Current account balance</small>
                 </div>
                 <div class="balance-icon">₨</div>
             </section>
@@ -704,6 +731,43 @@ function customer_status_label($status) {
                 <?php endif; ?>
             </div>
 
+        <?php elseif ($tab === 'account'): ?>
+
+            <div class="page-heading">
+                <span class="eyebrow">YOUR ACCOUNT</span>
+                <h1>Running Balance</h1>
+                <p>Your order charges, payments and remaining amount due.</p>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card"><span>Total charged</span><strong><?= e(format_money($accountSummary['total_charged'] ?? 0)) ?></strong><small>Orders placed</small></div>
+                <div class="stat-card"><span>Total paid</span><strong><?= e(format_money($accountSummary['total_paid'] ?? 0)) ?></strong><small>Payments received</small></div>
+                <div class="stat-card"><span>Outstanding</span><strong><?= e(format_money($pendingAmount)) ?></strong><small>Remaining balance</small></div>
+            </div>
+
+            <div class="section-heading"><div><h2>Account statement</h2><p>Latest charges and payment receipts.</p></div></div>
+            <div class="order-list">
+                <?php foreach ($accountTransactions as $tx): ?>
+                    <div class="order-card">
+                        <div class="order-top">
+                            <strong><?= e(ucwords(str_replace('_', ' ', $tx['entry_type']))) ?></strong>
+                            <span class="status <?= in_array($tx['entry_type'], ['payment','credit_adjustment'], true) ? 'success' : 'warning' ?>">
+                                <?= in_array($tx['entry_type'], ['payment','credit_adjustment'], true) ? 'Credit' : 'Debit' ?>
+                            </span>
+                        </div>
+                        <div class="order-bottom">
+                            <span><?= e(date('d M Y, h:i A', strtotime($tx['created_at']))) ?><?php if (!empty($tx['order_number'])): ?> · <?= e($tx['order_number']) ?><?php endif; ?></span>
+                            <strong><?= in_array($tx['entry_type'], ['payment','credit_adjustment'], true) ? '+' : '−' ?><?= e(format_money($tx['amount'])) ?></strong>
+                        </div>
+                        <div class="order-meta">
+                            <?= e($tx['payment_method'] ? customer_status_label($tx['payment_method']) : ($tx['notes'] ?? 'Account transaction')) ?>
+                            <?php if (!empty($tx['reference_no'])): ?> · Ref: <?= e($tx['reference_no']) ?><?php endif; ?>
+                        </div>
+                    </div>
+                <?php endforeach; ?>
+                <?php if (!$accountTransactions): ?><div class="empty-state">No account transactions yet.</div><?php endif; ?>
+            </div>
+
         <?php elseif ($tab === 'bottles'): ?>
 
             <div class="page-heading">
@@ -865,6 +929,9 @@ function customer_status_label($status) {
         </a>
         <a href="?tab=bottles" class="<?= $tab === 'bottles' ? 'active' : '' ?>">
             <span class="nav-icon">♧</span><small>Bottles</small>
+        </a>
+        <a href="?tab=account" class="<?= $tab === 'account' ? 'active' : '' ?>">
+            <span class="nav-icon">₨</span><small>Account</small>
         </a>
         <a href="?tab=settings" class="<?= $tab === 'settings' ? 'active' : '' ?>">
             <span class="nav-icon">⚙</span><small>Settings</small>
