@@ -108,7 +108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             case 'upload_profile_image':
                 profile_image_upload($pdo, $owner_id, 'owner', $supplier_id, $_FILES['profile_image'] ?? []);
-                redirect(owner_url('settings') . '&success=' . urlencode('Profile picture updated successfully.'));
+                redirect('app/owner/dashboard.php?tab=settings&success=' . urlencode('Profile picture updated successfully.'));
                 break;
 
             /*
@@ -1686,6 +1686,10 @@ a {
     background: #23616c;
     font-weight: 700;
 }
+
+.profile-avatar img { width:100%; height:100%; object-fit:cover; border-radius:50%; display:block; }
+
+.account-profile-image { width:104px; height:104px; object-fit:cover; border-radius:50%; display:block; margin:0 0 18px; }
 
 .profile-details {
     min-width: 0;
