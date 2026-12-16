@@ -172,11 +172,13 @@ $like = '%' . $search . '%';
 if (!$detail) {
     switch ($tab) {
       case 'suppliers':
-        $rows = ma_all("SELECT s.*,
+        $rows = ma_all("SELECT s.*,owner.id owner_user_id,owner.profile_image owner_profile_image,
           (SELECT COUNT(*) FROM customers c WHERE c.supplier_id=s.id) customer_count,
           (SELECT COUNT(*) FROM users r WHERE r.supplier_id=s.id AND r.role='rider') rider_count,
           (SELECT COUNT(*) FROM orders o WHERE o.supplier_id=s.id) order_count
-          FROM suppliers s WHERE (?='' OR s.business_name LIKE ? OR s.owner_name LIKE ? OR s.phone LIKE ?)
+          FROM suppliers s
+          LEFT JOIN users owner ON owner.supplier_id=s.id AND owner.role='owner'
+          WHERE (?='' OR s.business_name LIKE ? OR s.owner_name LIKE ? OR s.phone LIKE ?)
           ORDER BY s.created_at DESC LIMIT 200", [$search,$like,$like,$like]);
         break;
       case 'customers':
@@ -415,7 +417,7 @@ h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 14px}h3{font-size:
   </div>
   <section class="panel"><div class="table-wrap">
   <?php if($tab==='suppliers'): ?>
-   <table><tr><th>Business</th><th>Owner</th><th>Phone</th><th>Customers</th><th>Riders</th><th>Orders</th><th>Status</th><th></th></tr><?php foreach($rows as $r): ?><tr><td><?= e($r['business_name']) ?></td><td><?= e($r['owner_name']) ?></td><td><?= e($r['phone']) ?></td><td><?= (int)$r['customer_count'] ?></td><td><?= (int)$r['rider_count'] ?></td><td><?= (int)$r['order_count'] ?></td><td><?= ma_status($r['status']) ?></td><td><a href="?view=supplier&id=<?= (int)$r['id'] ?>">View</a></td></tr><?php endforeach; ?></table>
+   <table><tr><th>Photo</th><th>Business</th><th>Owner</th><th>Phone</th><th>Customers</th><th>Riders</th><th>Orders</th><th>Status</th><th></th></tr><?php foreach($rows as $r): ?><tr><td><?php if(!empty($r['owner_profile_image']) && !empty($r['owner_user_id'])): ?><a href="<?= e(profile_image_url($r['owner_profile_image'], (int)$r['owner_user_id'])) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open owner profile image in a new tab" style="display:inline-block;"><img src="<?= e(profile_image_url($r['owner_profile_image'], (int)$r['owner_user_id'])) ?>" alt="Owner profile" style="width:42px;height:42px;object-fit:cover;border-radius:50%;"></a><?php else: ?>—<?php endif; ?></td><td><?= e($r['business_name']) ?></td><td><?= e($r['owner_name']) ?></td><td><?= e($r['phone']) ?></td><td><?= (int)$r['customer_count'] ?></td><td><?= (int)$r['rider_count'] ?></td><td><?= (int)$r['order_count'] ?></td><td><?= ma_status($r['status']) ?></td><td><a href="?view=supplier&id=<?= (int)$r['id'] ?>">View</a></td></tr><?php endforeach; ?></table>
   <?php elseif($tab==='customers'): ?>
    <table><tr><th>Photo</th><th>Customer</th><th>Phone</th><th>Supplier</th><th>Status</th><th>Credit</th><th>Charged</th><th>Paid</th><th>Outstanding</th><th></th></tr><?php foreach($rows as $r): ?><tr><td><?php if(!empty($r['profile_image'])): ?><a href="<?= e(profile_image_url($r['profile_image'], (int)$r['user_id'])) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block;"><img src="<?= e(profile_image_url($r['profile_image'], (int)$r['user_id'])) ?>" alt="" style="width:42px;height:42px;object-fit:cover;border-radius:50%;"></a><?php else: ?>—<?php endif; ?></td><td><?= e($r['name']) ?></td><td><?= e($r['phone']) ?></td><td><?= e($r['business_name']) ?></td><td><?= ma_status($r['status']) ?></td><td><?= (int)$r['credit_allowed']?'Enabled':'Disabled' ?></td><td><?= ma_money($r['charged']) ?></td><td><?= ma_money($r['paid']) ?></td><td><strong><?= ma_money($r['outstanding']) ?></strong></td><td><a href="?view=customer&id=<?= (int)$r['customer_id'] ?>">View</a></td></tr><?php endforeach; ?></table>
   <?php elseif($tab==='riders'): ?>
