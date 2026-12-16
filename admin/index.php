@@ -235,11 +235,47 @@ if (!$detail) {
           ORDER BY sm.created_at DESC LIMIT 500", [$search,$like,$like,$like,$like]);
         break;
       case 'activity':
-        $rows = ma_all("SELECT al.*,s.business_name,u.name user_name,u.role user_role
+        // Build a live event stream from operational records as well as optional manual activity logs.
+        // This works even where older workflows did not explicitly write to activity_logs.
+        $rows = ma_all("SELECT * FROM (
+          SELECT o.created_at event_at,s.business_name,
+            'Order' event_type,o.order_number reference,
+            CONCAT('Order placed · ',o.order_status,' · ',o.payment_status,' · ',FORMAT(o.total,2),' · Customer: ',cu.name,
+              CASE WHEN ru.name IS NULL THEN '' ELSE CONCAT(' · Rider: ',ru.name) END) description
+          FROM orders o LEFT JOIN suppliers s ON s.id=o.supplier_id
+          JOIN customers c ON c.id=o.customer_id JOIN users cu ON cu.id=c.user_id
+          LEFT JOIN users ru ON ru.id=o.rider_id
+          UNION ALL
+          SELECT COALESCE(p.paid_at,p.created_at),s.business_name,
+            'Payment',COALESCE(o.order_number,CONCAT('Payment #',p.id)),
+            CONCAT('Payment ',p.status,' · ',p.payment_method,' · ',FORMAT(p.amount,2),' · Customer: ',cu.name)
+          FROM payments p LEFT JOIN suppliers s ON s.id=p.supplier_id
+          LEFT JOIN orders o ON o.id=p.order_id LEFT JOIN customers c ON c.id=p.customer_id
+          LEFT JOIN users cu ON cu.id=c.user_id
+          UNION ALL
+          SELECT t.created_at,s.business_name,'Account ledger',
+            COALESCE(o.order_number,CONCAT('Ledger #',t.id)),
+            CONCAT(t.entry_type,' · ',FORMAT(t.amount,2),' · Customer: ',cu.name,
+              CASE WHEN t.payment_method IS NULL THEN '' ELSE CONCAT(' · ',t.payment_method) END)
+          FROM customer_account_transactions t LEFT JOIN suppliers s ON s.id=t.supplier_id
+          LEFT JOIN orders o ON o.id=t.order_id LEFT JOIN customers c ON c.id=t.customer_id
+          LEFT JOIN users cu ON cu.id=c.user_id
+          UNION ALL
+          SELECT sm.created_at,s.business_name,'Bottle inventory',
+            COALESCE(o.order_number,CONCAT('Stock movement #',sm.id)),
+            CONCAT(sm.movement_type,' · ',p.name,' · Full: ',sm.full_quantity,' · Empty: ',sm.empty_quantity,
+              CASE WHEN ru.name IS NULL THEN '' ELSE CONCAT(' · Rider: ',ru.name) END)
+          FROM stock_movements sm JOIN products p ON p.id=sm.product_id
+          LEFT JOIN suppliers s ON s.id=sm.supplier_id LEFT JOIN orders o ON o.id=sm.order_id
+          LEFT JOIN users ru ON ru.id=sm.rider_id
+          UNION ALL
+          SELECT al.created_at,s.business_name,'System log',al.action,
+            CONCAT(COALESCE(al.description,''),' · User: ',COALESCE(u.name,'System'))
           FROM activity_logs al LEFT JOIN suppliers s ON s.id=al.supplier_id
           LEFT JOIN users u ON u.id=al.user_id
-          WHERE (?='' OR al.action LIKE ? OR al.description LIKE ? OR u.name LIKE ? OR s.business_name LIKE ?)
-          ORDER BY al.created_at DESC LIMIT 500", [$search,$like,$like,$like,$like]);
+        ) live_events
+        WHERE (?='' OR business_name LIKE ? OR event_type LIKE ? OR reference LIKE ? OR description LIKE ?)
+        ORDER BY event_at DESC LIMIT 500", [$search,$like,$like,$like,$like]);
         break;
     }
 }
@@ -390,7 +426,7 @@ h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 14px}h3{font-size:
   <?php elseif($tab==='inventory'): ?>
    <table><tr><th>Date</th><th>Supplier</th><th>Product</th><th>Movement</th><th>Rider</th><th>Order</th><th>Full qty</th><th>Empty qty</th><th>Notes</th></tr><?php foreach($rows as $r): ?><tr><td><?= e(ma_date($r['created_at'])) ?></td><td><?= e($r['business_name']) ?></td><td><?= e($r['product_name']) ?> (<?= e($r['size_liters']) ?> L)</td><td><?= e(ucwords(str_replace('_',' ',$r['movement_type']))) ?></td><td><?= e($r['rider_name'] ?: '—') ?></td><td><?= e($r['order_number'] ?: '—') ?></td><td><?= (int)$r['full_quantity'] ?></td><td><?= (int)$r['empty_quantity'] ?></td><td><?= e($r['notes']) ?></td></tr><?php endforeach; ?></table>
   <?php elseif($tab==='activity'): ?>
-   <table><tr><th>Date</th><th>Supplier</th><th>User</th><th>Role</th><th>Action</th><th>Description</th><th>IP</th></tr><?php foreach($rows as $r): ?><tr><td><?= e(ma_date($r['created_at'])) ?></td><td><?= e($r['business_name'] ?: '—') ?></td><td><?= e($r['user_name'] ?: 'System') ?></td><td><?= e($r['user_role'] ?: '—') ?></td><td><?= e($r['action']) ?></td><td><?= e($r['description']) ?></td><td><?= e($r['ip_address']) ?></td></tr><?php endforeach; ?></table>
+   <table><tr><th>Date</th><th>Supplier</th><th>Event</th><th>Reference</th><th>Details</th></tr><?php foreach($rows as $r): ?><tr><td><?= e(ma_date($r['event_at'])) ?></td><td><?= e($r['business_name'] ?: '—') ?></td><td><?= e($r['event_type']) ?></td><td><?= e($r['reference'] ?: '—') ?></td><td><?= e($r['description']) ?></td></tr><?php endforeach; ?></table>
   <?php endif; ?>
   <?php if(!$rows): ?><div class="empty">No records found<?= $search?' for this search':'' ?>.</div><?php endif; ?>
   </div></section>
