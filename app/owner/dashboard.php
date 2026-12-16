@@ -394,6 +394,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ");
                 $updateOrder->execute([$newStatus, $order_id, $supplier_id, $customer_id]);
 
+                // Keep the original cash-on-delivery placeholder aligned with the remaining due.
+                $remainingAfterPayment = max(0, (float)$accountOrder['total'] - $newPaid);
+                if ($remainingAfterPayment <= 0.009) {
+                    $clearCashDue = $pdo->prepare("
+                        DELETE FROM payments
+                        WHERE order_id = ? AND supplier_id = ?
+                          AND payment_method = 'cash' AND status = 'pending'
+                    ");
+                    $clearCashDue->execute([$order_id, $supplier_id]);
+                } else {
+                    $updateCashDue = $pdo->prepare("
+                        UPDATE payments
+                        SET amount = ?
+                        WHERE order_id = ? AND supplier_id = ?
+                          AND payment_method = 'cash' AND status = 'pending'
+                    ");
+                    $updateCashDue->execute([$remainingAfterPayment, $order_id, $supplier_id]);
+                }
+
                 $pdo->commit();
 
                 redirect('app/owner/dashboard.php?tab=customers&customer_id=' . $customer_id . '&success=' . urlencode('Customer payment recorded successfully.'));
