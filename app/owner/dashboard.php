@@ -408,7 +408,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         UPDATE payments
                         SET amount = ?
                         WHERE order_id = ? AND supplier_id = ?
-                          AND payment_method = 'cash' AND status = 'pending'
+                          AND status = 'pending'
                     ");
                     $updateCashDue->execute([$remainingAfterPayment, $order_id, $supplier_id]);
                 }
