@@ -12,7 +12,7 @@ $supplier_id = (int)$user['supplier_id'];
 
 $tab = $_GET['tab'] ?? 'overview';
 
-$allowed_tabs = ['overview', 'deliveries', 'completed', 'profile'];
+$allowed_tabs = ['overview', 'deliveries', 'completed', 'bottles', 'profile'];
 
 if (!in_array($tab, $allowed_tabs, true)) {
     $tab = 'overview';
@@ -355,6 +355,117 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
 
 
+        /* COLLECT EMPTY BOTTLES FROM A CUSTOMER */
+
+        if ($action === 'collect_customer_empties') {
+
+            $customer_id = (int)($_POST['customer_id'] ?? 0);
+            $product_id = (int)($_POST['product_id'] ?? 0);
+            $quantity = (int)($_POST['quantity'] ?? 0);
+            $notes = trim($_POST['notes'] ?? '');
+
+            if ($customer_id < 1 || $product_id < 1 || $quantity < 1) {
+                throw new Exception('Select a customer, bottle size and a valid return quantity.');
+            }
+
+            $pdo->beginTransaction();
+
+            $customerStmt = $pdo->prepare("
+                SELECT c.id, u.name
+                FROM customers c
+                INNER JOIN users u ON u.id = c.user_id
+                WHERE c.id = ? AND c.supplier_id = ?
+                AND u.supplier_id = ? AND u.role = 'customer'
+                AND u.status = 'active'
+                LIMIT 1
+                FOR UPDATE
+            ");
+            $customerStmt->execute([$customer_id, $supplier_id, $supplier_id]);
+            $customerRecord = $customerStmt->fetch();
+
+            if (!$customerRecord) {
+                throw new Exception('Customer account was not found.');
+            }
+
+            $productStmt = $pdo->prepare("
+                SELECT id, name FROM products
+                WHERE id = ? AND supplier_id = ? AND is_active = 1
+                LIMIT 1
+            ");
+            $productStmt->execute([$product_id, $supplier_id]);
+            $productRecord = $productStmt->fetch();
+
+            if (!$productRecord) {
+                throw new Exception('Bottle product was not found.');
+            }
+
+            $ledgerRows = $pdo->prepare("
+                SELECT balance_change
+                FROM customer_bottle_transactions
+                WHERE supplier_id = ? AND customer_id = ? AND product_id = ?
+                FOR UPDATE
+            ");
+            $ledgerRows->execute([$supplier_id, $customer_id, $product_id]);
+            $held = 0;
+            foreach ($ledgerRows->fetchAll() as $ledgerRow) {
+                $held += (int)$ledgerRow['balance_change'];
+            }
+            $held = max(0, $held);
+
+            if ($quantity > $held) {
+                throw new Exception('Customer has only ' . $held . ' bottle(s) of this size recorded. Return quantity cannot exceed this balance.');
+            }
+
+            $riderStockStmt = $pdo->prepare("
+                INSERT INTO rider_inventory
+                    (supplier_id, rider_id, product_id, full_bottles, empty_bottles)
+                VALUES (?, ?, ?, 0, ?)
+                ON DUPLICATE KEY UPDATE
+                    empty_bottles = empty_bottles + VALUES(empty_bottles)
+            ");
+            $riderStockStmt->execute([$supplier_id, $rider_id, $product_id, $quantity]);
+
+            $ledgerInsert = $pdo->prepare("
+                INSERT INTO customer_bottle_transactions
+                    (supplier_id, customer_id, product_id, order_id, order_item_id,
+                     rider_id, delivered_quantity, empty_returned, balance_change, notes)
+                VALUES (?, ?, ?, NULL, NULL, ?, 0, ?, ?, ?)
+            ");
+            $ledgerInsert->execute([
+                $supplier_id,
+                $customer_id,
+                $product_id,
+                $rider_id,
+                $quantity,
+                -$quantity,
+                $notes !== '' ? $notes : 'Empty bottles collected by rider ' . $rider['name']
+            ]);
+
+            $movement = $pdo->prepare("
+                INSERT INTO stock_movements
+                    (supplier_id, product_id, movement_type, rider_id,
+                     from_location, to_location, full_quantity, empty_quantity,
+                     notes, created_by)
+                VALUES (?, ?, 'customer_return', ?, 'customer', 'rider', 0, ?, ?, ?)
+            ");
+            $movement->execute([
+                $supplier_id,
+                $product_id,
+                $rider_id,
+                $quantity,
+                'Collected from ' . $customerRecord['name'] . ($notes !== '' ? ' — ' . $notes : ''),
+                $rider_id
+            ]);
+
+            $pdo->commit();
+
+            redirect(
+                'app/rider/dashboard.php?tab=bottles&success=' .
+                urlencode($quantity . ' empty bottle(s) collected from ' . $customerRecord['name'] . '.')
+            );
+        }
+
+
         /* UPDATE PROFILE */
 
         if ($action === 'update_profile') {
@@ -484,6 +595,37 @@ $orderStmt->execute([
 ]);
 
 $orders = $orderStmt->fetchAll();
+
+/* CUSTOMER AND PRODUCT DATA FOR BOTTLE RETURNS */
+$customerStmt = $pdo->prepare("
+    SELECT c.id, u.name, u.phone
+    FROM customers c
+    INNER JOIN users u ON u.id = c.user_id
+    WHERE c.supplier_id = ? AND u.supplier_id = ?
+      AND u.role = 'customer' AND u.status = 'active'
+    ORDER BY u.name ASC
+");
+$customerStmt->execute([$supplier_id, $supplier_id]);
+$riderCustomers = $customerStmt->fetchAll();
+
+$productStmt = $pdo->prepare("
+    SELECT id, name, size_liters
+    FROM products
+    WHERE supplier_id = ? AND is_active = 1
+    ORDER BY size_liters ASC
+");
+$productStmt->execute([$supplier_id]);
+$riderProducts = $productStmt->fetchAll();
+
+$riderStockStmt = $pdo->prepare("
+    SELECT ri.full_bottles, ri.empty_bottles, p.name, p.size_liters
+    FROM rider_inventory ri
+    INNER JOIN products p ON p.id = ri.product_id
+    WHERE ri.supplier_id = ? AND ri.rider_id = ?
+    ORDER BY p.size_liters ASC
+");
+$riderStockStmt->execute([$supplier_id, $rider_id]);
+$riderBottleStock = $riderStockStmt->fetchAll();
 
 /* -------------------------------------------------
    ORDER ITEMS
@@ -1134,6 +1276,12 @@ button, input {
             Completed
         </a>
 
+        <a href="<?= e(rider_url('bottles')) ?>"
+           class="nav-link <?= $tab === 'bottles' ? 'active' : '' ?>">
+            <span class="nav-icon">♧</span>
+            Bottle Stock & Returns
+        </a>
+
         <div class="sidebar-label">Account</div>
 
         <a href="<?= e(rider_url('profile')) ?>"
@@ -1180,6 +1328,7 @@ button, input {
                             'overview' => 'Dashboard',
                             'deliveries' => 'My Deliveries',
                             'completed' => 'Completed Orders',
+                            'bottles' => 'Bottle Stock & Returns',
                             'profile' => 'My Profile'
                         ];
                         echo e($titles[$tab]);
@@ -1266,6 +1415,86 @@ button, input {
                     <h1>Completed Orders</h1>
                     <p>Your successfully delivered orders.</p>
                 </div>
+
+            <?php elseif ($tab === 'bottles'): ?>
+
+                <div class="welcome">
+                    <h1>Bottle Stock & Returns</h1>
+                    <p>Collect empty reusable bottles from customers. Your empty stock increases immediately; the owner updates supplier stock when you hand them over.</p>
+                </div>
+
+                <div class="stats">
+                    <?php
+                    $riderFullTotal = 0;
+                    $riderEmptyTotal = 0;
+                    foreach ($riderBottleStock as $stockRow) {
+                        $riderFullTotal += (int)$stockRow['full_bottles'];
+                        $riderEmptyTotal += (int)$stockRow['empty_bottles'];
+                    }
+                    ?>
+                    <div class="stat-card"><small>Full Bottles</small><h2><?= $riderFullTotal ?></h2></div>
+                    <div class="stat-card"><small>Empty Bottles Collected</small><h2><?= $riderEmptyTotal ?></h2></div>
+                    <div class="stat-card"><small>Available Bottle Sizes</small><h2><?= count($riderProducts) ?></h2></div>
+                </div>
+
+                <section class="profile-card" style="max-width:760px;margin-bottom:24px;">
+                    <h2 style="margin-bottom:18px;">Collect Empty Bottles</h2>
+                    <?php if (!$riderCustomers || !$riderProducts): ?>
+                        <p>No active customers or bottle products are available.</p>
+                    <?php else: ?>
+                    <form method="POST" action="<?= e(rider_url('bottles')) ?>">
+                        <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                        <input type="hidden" name="action" value="collect_customer_empties">
+                        <div class="form-group">
+                            <label>Customer</label>
+                            <select name="customer_id" required style="width:100%;padding:12px;border:1px solid #dbe2ea;border-radius:7px;">
+                                <option value="">Choose customer</option>
+                                <?php foreach ($riderCustomers as $customerOption): ?>
+                                    <option value="<?= (int)$customerOption['id'] ?>"><?= e($customerOption['name']) ?> · <?= e($customerOption['phone']) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Bottle Product</label>
+                            <select name="product_id" required style="width:100%;padding:12px;border:1px solid #dbe2ea;border-radius:7px;">
+                                <option value="">Choose bottle size</option>
+                                <?php foreach ($riderProducts as $productOption): ?>
+                                    <option value="<?= (int)$productOption['id'] ?>"><?= e($productOption['name']) ?> · <?= e($productOption['size_liters']) ?> L</option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label>Empty Bottles Collected</label>
+                            <input type="number" name="quantity" min="1" max="100" step="1" required>
+                        </div>
+                        <div class="form-group">
+                            <label>Notes (optional)</label>
+                            <input type="text" name="notes" maxlength="200" placeholder="Optional collection note">
+                        </div>
+                        <button class="btn btn-primary" type="submit">Record Empty Bottle Return</button>
+                    </form>
+                    <?php endif; ?>
+                </section>
+
+                <div class="section-heading"><div><h2>My Bottle Stock</h2><p>Full and empty bottles currently assigned to you.</p></div></div>
+                <?php if (!$riderBottleStock): ?>
+                    <div class="empty-state">No bottle stock has been issued to you yet.</div>
+                <?php else: ?>
+                    <section class="order-card">
+                        <div class="order-body">
+                            <div class="table-scroll">
+                                <table class="items-table">
+                                    <thead><tr><th>Product</th><th>Size</th><th>Full</th><th>Empty</th></tr></thead>
+                                    <tbody>
+                                    <?php foreach ($riderBottleStock as $stockRow): ?>
+                                        <tr><td><?= e($stockRow['name']) ?></td><td><?= e($stockRow['size_liters']) ?> L</td><td><?= (int)$stockRow['full_bottles'] ?></td><td><?= (int)$stockRow['empty_bottles'] ?></td></tr>
+                                    <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+                <?php endif; ?>
 
             <?php elseif ($tab === 'profile'): ?>
 
@@ -1440,7 +1669,7 @@ button, input {
                                                                 form="deliver-form-<?= (int)$order['id'] ?>"
                                                                 min="0"
                                                                 max="<?= (int)$item['quantity'] ?>"
-                                                                value="0"
+                                                                value="<?= (int)$item['empty_bottles_returned'] ?>"
                                                                 class="empty-input"
                                                             >
                                                         <?php else: ?>
