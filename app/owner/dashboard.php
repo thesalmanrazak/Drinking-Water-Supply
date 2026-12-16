@@ -400,7 +400,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $clearCashDue = $pdo->prepare("
                         DELETE FROM payments
                         WHERE order_id = ? AND supplier_id = ?
-                          AND payment_method = 'cash' AND status = 'pending'
+                          AND status = 'pending'
                     ");
                     $clearCashDue->execute([$order_id, $supplier_id]);
                 } else {
