@@ -1,0 +1,2 @@
+# Profile images must be served through profile-image.php, which checks the viewer's role.
+Require all denied
