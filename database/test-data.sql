@@ -148,53 +148,33 @@ WHERE si.supplier_id = @supplier_id
   );
 
 -- ------------------------------------------------------------
--- 4. Add opening stock only if a product has no opening entry.
+-- 4. Add a zero-quantity baseline entry for products that have
+-- no opening movement yet. The actual added stock is recorded
+-- only by the adjustment movement above (no double counting).
 -- ------------------------------------------------------------
 
-INSERT INTO supplier_inventory
-    (supplier_id, product_id, full_bottles, empty_bottles)
-SELECT
-    @supplier_id,
-    p.id,
-    CASE WHEN p.size_liters = 30.00 THEN 100 ELSE 50 END,
-    CASE WHEN p.size_liters = 30.00 THEN 100 ELSE 50 END
-FROM products p
-WHERE p.supplier_id = @supplier_id
-  AND p.size_liters IN (11.00, 19.00, 30.00)
-  AND NOT EXISTS (
-      SELECT 1
-      FROM supplier_inventory si
-      WHERE si.supplier_id = @supplier_id
-        AND si.product_id = p.id
-  );
-
--- Log an opening movement for any seeded stock that does not
--- already have an opening movement. This makes reruns safe.
 INSERT INTO stock_movements
     (supplier_id, product_id, movement_type,
      from_location, to_location,
      full_quantity, empty_quantity, notes, created_by)
 SELECT
-    si.supplier_id,
-    si.product_id,
+    p.supplier_id,
+    p.id,
     'opening',
     NULL,
     'supplier',
-    si.full_bottles,
-    si.empty_bottles,
-    'Test data opening stock',
+    0,
+    0,
+    'Test data baseline; quantities added by test adjustment',
     NULL
-FROM supplier_inventory si
-JOIN products p
-  ON p.id = si.product_id
- AND p.supplier_id = si.supplier_id
-WHERE si.supplier_id = @supplier_id
+FROM products p
+WHERE p.supplier_id = @supplier_id
   AND p.size_liters IN (11.00, 19.00, 30.00)
   AND NOT EXISTS (
       SELECT 1
       FROM stock_movements sm
-      WHERE sm.supplier_id = si.supplier_id
-        AND sm.product_id = si.product_id
+      WHERE sm.supplier_id = p.supplier_id
+        AND sm.product_id = p.id
         AND sm.movement_type = 'opening'
   );
 
