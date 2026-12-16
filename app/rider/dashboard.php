@@ -370,24 +370,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $order['payment_status'] !== 'paid'
             ) {
 
-                $accountPayment = $pdo->prepare("
-                    INSERT INTO customer_account_transactions
-                    (supplier_id, customer_id, order_id, entry_type, amount,
-                     payment_method, notes, received_by, transaction_key)
-                    SELECT o.supplier_id, o.customer_id, o.id, 'payment',
-                           GREATEST(o.total - COALESCE((
-                               SELECT SUM(t.amount)
-                               FROM customer_account_transactions t
-                               WHERE t.order_id = o.id AND t.supplier_id = o.supplier_id
-                                 AND t.entry_type IN ('payment','credit_adjustment')
-                           ), 0), 0),
-                           'cash', CONCAT('Cash collected by rider ', ?), ?,
-                           CONCAT('order-cash:', o.id)
-                    FROM orders o
-                    WHERE o.id = ? AND o.supplier_id = ?
-                    ON DUPLICATE KEY UPDATE transaction_key = VALUES(transaction_key)
+                $alreadyPaidStmt = $pdo->prepare("
+                    SELECT COALESCE(SUM(amount), 0)
+                    FROM customer_account_transactions
+                    WHERE supplier_id = ? AND customer_id = ? AND order_id = ?
+                      AND entry_type IN ('payment','credit_adjustment')
                 ");
-                $accountPayment->execute([$rider_id, $rider_id, $order_id, $supplier_id]);
+                $alreadyPaidStmt->execute([$supplier_id, (int)$order['customer_id'], $order_id]);
+                $alreadyPaid = (float)$alreadyPaidStmt->fetchColumn();
+                $cashAmount = max(0, (float)$order['total'] - $alreadyPaid);
+
+                if ($cashAmount > 0) {
+                    $accountPayment = $pdo->prepare("
+                        INSERT INTO customer_account_transactions
+                        (supplier_id, customer_id, order_id, entry_type, amount,
+                         payment_method, notes, received_by, transaction_key)
+                        VALUES (?, ?, ?, 'payment', ?, 'cash', ?, ?, ?)
+                        ON DUPLICATE KEY UPDATE transaction_key = VALUES(transaction_key)
+                    ");
+                    $accountPayment->execute([
+                        $supplier_id,
+                        (int)$order['customer_id'],
+                        $order_id,
+                        $cashAmount,
+                        'Cash collected by rider ' . $rider_id,
+                        $rider_id,
+                        'order-cash:' . $order_id
+                    ]);
+                }
 
                 $paymentStmt = $pdo->prepare("
                     UPDATE payments
