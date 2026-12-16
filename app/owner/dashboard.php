@@ -1142,6 +1142,27 @@ $movementStmt = $pdo->prepare("
 $movementStmt->execute([$supplier_id]);
 $stockMovements = $movementStmt->fetchAll();
 
+/* CUSTOMER BOTTLE OWNERSHIP SUMMARY */
+$customerBottleStmt = $pdo->prepare("
+    SELECT
+        u.name AS customer_name,
+        u.phone AS customer_phone,
+        p.name AS product_name,
+        p.size_liters,
+        COALESCE(SUM(t.delivered_quantity), 0) AS delivered_quantity,
+        COALESCE(SUM(t.empty_returned), 0) AS empty_returned,
+        GREATEST(0, COALESCE(SUM(t.balance_change), 0)) AS bottles_held
+    FROM customer_bottle_transactions t
+    INNER JOIN customers c ON c.id = t.customer_id
+    INNER JOIN users u ON u.id = c.user_id
+    INNER JOIN products p ON p.id = t.product_id
+    WHERE t.supplier_id = ?
+    GROUP BY c.id, u.name, u.phone, p.id, p.name, p.size_liters
+    ORDER BY u.name ASC, p.size_liters ASC
+");
+$customerBottleStmt->execute([$supplier_id]);
+$customerBottleRows = $customerBottleStmt->fetchAll();
+
 
 /*
 |--------------------------------------------------------------------------
@@ -3188,6 +3209,49 @@ tbody tr:last-child td {
                         </table>
                     </div>
 
+                </section>
+
+
+                <!-- CUSTOMER BOTTLE LEDGER -->
+                <section class="panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h2>Customer Bottle Ledger</h2>
+                            <p>Reusable bottles currently held by customers, including deliveries and empty returns.</p>
+                        </div>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Customer</th>
+                                    <th>Phone</th>
+                                    <th>Product</th>
+                                    <th>Size</th>
+                                    <th>Delivered</th>
+                                    <th>Empty Returned</th>
+                                    <th>Currently Held</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            <?php if (!$customerBottleRows): ?>
+                                <tr><td colspan="7">No customer bottle movements recorded yet.</td></tr>
+                            <?php else: ?>
+                                <?php foreach ($customerBottleRows as $bottleRow): ?>
+                                    <tr>
+                                        <td><strong><?= owner_h($bottleRow['customer_name']) ?></strong></td>
+                                        <td><?= owner_h($bottleRow['customer_phone']) ?></td>
+                                        <td><?= owner_h($bottleRow['product_name']) ?></td>
+                                        <td><?= owner_h($bottleRow['size_liters']) ?> L</td>
+                                        <td><?= (int)$bottleRow['delivered_quantity'] ?></td>
+                                        <td><?= (int)$bottleRow['empty_returned'] ?></td>
+                                        <td><strong><?= (int)$bottleRow['bottles_held'] ?></strong></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
                 </section>
 
 
