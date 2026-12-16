@@ -580,7 +580,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->beginTransaction();
 
                 $stmt = $pdo->prepare("
-                    SELECT id, order_id
+                    SELECT id, order_id, customer_id, amount, payment_method, reference_no
                     FROM payments
                     WHERE id = ?
                       AND supplier_id = ?
@@ -612,14 +612,55 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $supplier_id
                 ]);
 
+                $accountReceipt = $pdo->prepare("
+                    INSERT INTO customer_account_transactions
+                    (supplier_id, customer_id, order_id, entry_type, amount,
+                     payment_method, reference_no, notes, received_by, transaction_key)
+                    VALUES (?, ?, ?, 'payment', ?, ?, ?, 'Payment verified by owner', ?, ?)
+                    ON DUPLICATE KEY UPDATE transaction_key = VALUES(transaction_key)
+                ");
+                $accountReceipt->execute([
+                    $supplier_id,
+                    (int)$payment['customer_id'],
+                    (int)$payment['order_id'],
+                    (float)$payment['amount'],
+                    $payment['payment_method'],
+                    $payment['reference_no'],
+                    $owner_id,
+                    'payment:' . (int)$payment['id']
+                ]);
+
+                $orderTotalStmt = $pdo->prepare("
+                    SELECT total FROM orders
+                    WHERE id = ? AND supplier_id = ?
+                    LIMIT 1
+                ");
+                $orderTotalStmt->execute([$payment['order_id'], $supplier_id]);
+                $orderTotal = (float)$orderTotalStmt->fetchColumn();
+
+                $orderPaidStmt = $pdo->prepare("
+                    SELECT COALESCE(SUM(amount), 0)
+                    FROM customer_account_transactions
+                    WHERE supplier_id = ? AND customer_id = ? AND order_id = ?
+                      AND entry_type IN ('payment','credit_adjustment')
+                ");
+                $orderPaidStmt->execute([
+                    $supplier_id,
+                    (int)$payment['customer_id'],
+                    (int)$payment['order_id']
+                ]);
+                $orderPaid = (float)$orderPaidStmt->fetchColumn();
+                $newPaymentStatus = $orderPaid >= $orderTotal - 0.009
+                    ? 'paid'
+                    : ($orderPaid > 0 ? 'partial' : 'pending');
+
                 $updateOrder = $pdo->prepare("
                     UPDATE orders
-                    SET payment_status = 'paid'
-                    WHERE id = ?
-                      AND supplier_id = ?
+                    SET payment_status = ?
+                    WHERE id = ? AND supplier_id = ?
                 ");
-
                 $updateOrder->execute([
+                    $newPaymentStatus,
                     $payment['order_id'],
                     $supplier_id
                 ]);
@@ -2783,7 +2824,7 @@ tbody tr:last-child td {
                             <?php if (!$customers): ?>
 
                                 <tr>
-                                    <td colspan="8">No customers found.</td>
+                                    <td colspan="9">No customers found.</td>
                                 </tr>
 
                             <?php else: ?>
