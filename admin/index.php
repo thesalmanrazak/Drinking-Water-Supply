@@ -146,7 +146,7 @@ if ($detailType === 'customer' && $detailId > 0) {
     $detail = ma_one("SELECT * FROM suppliers WHERE id=?", [$detailId]);
     if ($detail) {
         $title = 'Supplier / Owner record';
-        $detail['owner'] = ma_one("SELECT id,name,phone,email,status,created_at,last_login FROM users WHERE supplier_id=? AND role='owner' LIMIT 1", [$detailId]);
+        $detail['owner'] = ma_one("SELECT id,name,phone,email,status,created_at,last_login,profile_image FROM users WHERE supplier_id=? AND role='owner' LIMIT 1", [$detailId]);
         $detail['customers'] = ma_all("
           SELECT c.id customer_id,u.name,u.phone,u.status,c.credit_allowed,
                  COALESCE(a.balance,0) outstanding
@@ -381,7 +381,7 @@ h1{font-size:24px;margin:0 0 4px}h2{font-size:17px;margin:0 0 14px}h3{font-size:
     <div class="fact"><span>Owner</span><strong><?= e($detail['owner_name'] ?: '—') ?></strong></div><div class="fact"><span>Phone</span><strong><?= e($detail['phone'] ?: '—') ?></strong></div>
     <div class="fact"><span>Status</span><strong><?= ma_status($detail['status']) ?></strong></div><div class="fact"><span>Email</span><strong><?= e($detail['email'] ?: '—') ?></strong></div>
     <div class="fact"><span>Address</span><strong><?= e($detail['address'] ?: '—') ?></strong></div><div class="fact"><span>Created</span><strong><?= e(ma_date($detail['created_at'])) ?></strong></div>
-   </div><?php if($detail['owner']): ?><h3>Owner account</h3><?= e($detail['owner']['name']) ?> · <?= e($detail['owner']['phone']) ?> · <?= ma_status($detail['owner']['status']) ?><?php endif; ?></section>
+   </div><?php if($detail['owner']): ?><h3>Owner account</h3><?php if(!empty($detail['owner']['profile_image'])): ?><img src="<?= e(profile_image_url($detail['owner']['profile_image'], (int)$detail['owner']['id'])) ?>" alt="Owner profile" style="width:56px;height:56px;object-fit:cover;border-radius:50%;vertical-align:middle;margin-right:10px;"><?php endif; ?><?= e($detail['owner']['name']) ?> · <?= e($detail['owner']['phone']) ?> · <?= ma_status($detail['owner']['status']) ?><?php endif; ?></section>
    <section class="panel"><h2>Customers</h2><div class="table-wrap"><table><tr><th>Customer</th><th>Phone</th><th>Status</th><th>Credit</th><th>Outstanding</th></tr><?php foreach($detail['customers'] as $r): ?><tr><td><a href="?view=customer&id=<?= (int)$r['customer_id'] ?>"><?= e($r['name']) ?></a></td><td><?= e($r['phone']) ?></td><td><?= ma_status($r['status']) ?></td><td><?= (int)$r['credit_allowed']?'Enabled':'Disabled' ?></td><td><?= ma_money($r['outstanding']) ?></td></tr><?php endforeach; ?></table></div></section>
    <section class="panel"><h2>Riders</h2><div class="table-wrap"><table><tr><th>Name</th><th>Phone</th><th>Status</th></tr><?php foreach($detail['riders'] as $r): ?><tr><td><a href="?view=rider&id=<?= (int)$r['id'] ?>"><?= e($r['name']) ?></a></td><td><?= e($r['phone']) ?></td><td><?= ma_status($r['status']) ?></td></tr><?php endforeach; ?></table></div></section>
    <section class="panel"><h2>Recent orders</h2><div class="table-wrap"><table><tr><th>Order</th><th>Customer</th><th>Rider</th><th>Order</th><th>Payment</th><th>Total</th></tr><?php foreach($detail['orders'] as $r): ?><tr><td><?= e($r['order_number']) ?></td><td><?= e($r['customer_name']) ?></td><td><?= e($r['rider_name'] ?: '—') ?></td><td><?= ma_status($r['order_status']) ?></td><td><?= ma_status($r['payment_status']) ?></td><td><?= ma_money($r['total']) ?></td></tr><?php endforeach; ?></table></div></section>
