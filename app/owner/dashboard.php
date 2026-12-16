@@ -64,7 +64,7 @@ function owner_badge($status) {
     ];
 
     $warning = [
-        'pending', 'confirmed', 'assigned', 'out_for_delivery'
+        'pending', 'partial', 'confirmed', 'assigned', 'out_for_delivery'
     ];
 
     if (in_array($status, $success, true)) {
