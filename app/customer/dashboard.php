@@ -47,7 +47,7 @@ if (!$customer) {
 $customerId = (int)$customer['id'];
 $tab = $_GET['tab'] ?? 'home';
 
-$allowedTabs = ['home', 'order', 'history', 'settings'];
+$allowedTabs = ['home', 'order', 'history', 'bottles', 'settings'];
 
 if (!in_array($tab, $allowedTabs, true)) {
     $tab = 'home';
@@ -129,8 +129,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $price = (float)$product['price'];
                 $deposit = (float)$product['bottle_deposit'];
 
+                $heldStmt = $pdo->prepare("SELECT COALESCE(SUM(balance_change), 0) FROM customer_bottle_transactions WHERE customer_id = ? AND product_id = ?");
+                $heldStmt->execute([$customerId, $productId]);
+                $customerHeld = max(0, (int)$heldStmt->fetchColumn());
+
                 $lineTotal = $price * $qty;
-                $depositDue = max(0, $qty - $empty) * $deposit;
+                // Deposits are charged only for bottles beyond the customer's existing bottle holdings.
+                $depositDue = max(0, $qty - $customerHeld) * $deposit;
 
                 $items[] = [
                     'product' => $product,
@@ -337,6 +342,19 @@ $stmt = $pdo->prepare(
 );
 $stmt->execute([$customerId]);
 $recentOrders = $stmt->fetchAll();
+
+// Customer bottle balances and movement history.
+$stmt = $pdo->prepare("\n    SELECT p.id AS product_id, p.name, p.size_liters,\n           COALESCE(SUM(t.balance_change), 0) AS bottles_held,\n           COALESCE(SUM(t.delivered_quantity), 0) AS bottles_delivered,\n           COALESCE(SUM(t.empty_returned), 0) AS empty_returned\n    FROM products p\n    LEFT JOIN customer_bottle_transactions t\n      ON t.product_id = p.id AND t.customer_id = ?\n    WHERE p.supplier_id = ?\n    GROUP BY p.id, p.name, p.size_liters\n    ORDER BY p.size_liters ASC\n");
+$stmt->execute([$customerId, $supplierId]);
+$customerBottleBalances = $stmt->fetchAll();
+
+$stmt = $pdo->prepare("\n    SELECT t.*, p.name AS product_name, p.size_liters, o.order_number, u.name AS rider_name\n    FROM customer_bottle_transactions t\n    JOIN products p ON p.id = t.product_id\n    LEFT JOIN orders o ON o.id = t.order_id\n    LEFT JOIN users u ON u.id = t.rider_id\n    WHERE t.customer_id = ? AND t.supplier_id = ?\n    ORDER BY t.id DESC LIMIT 30\n");
+$stmt->execute([$customerId, $supplierId]);
+$customerBottleMovements = $stmt->fetchAll();
+
+$stmt = $pdo->prepare("\n    SELECT order_number, bottle_deposit, order_status, payment_status, created_at\n    FROM orders WHERE customer_id = ? AND bottle_deposit > 0\n    ORDER BY id DESC LIMIT 20\n");
+$stmt->execute([$customerId]);
+$customerDepositHistory = $stmt->fetchAll();
 
 $stmt = $pdo->prepare(
     "SELECT p.*, o.order_number
@@ -680,6 +698,63 @@ function customer_status_label($status) {
                 <?php endif; ?>
             </div>
 
+        <?php elseif ($tab === 'bottles'): ?>
+
+            <div class="page-heading">
+                <span class="eyebrow">YOUR REUSABLE BOTTLES</span>
+                <h1>Bottle Record</h1>
+                <p>Track bottles currently with you, empty returns and deposits paid.</p>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <span>Total bottles held</span>
+                    <strong><?= (int)array_sum(array_map(static fn($row) => (int)$row['bottles_held'], $customerBottleBalances)) ?></strong>
+                    <small>Across all sizes</small>
+                </div>
+                <div class="stat-card">
+                    <span>Total empty returns</span>
+                    <strong><?= (int)array_sum(array_map(static fn($row) => (int)$row['empty_returned'], $customerBottleBalances)) ?></strong>
+                    <small>Recorded by riders</small>
+                </div>
+            </div>
+
+            <div class="section-heading"><div><h2>My bottle balance</h2><p>Current reusable bottles in your possession.</p></div></div>
+            <div class="settings-card">
+                <?php foreach ($customerBottleBalances as $bottle): ?>
+                    <div class="address-row">
+                        <div class="address-icon">♧</div>
+                        <div><strong><?= e($bottle['name']) ?></strong><small><?= e($bottle['size_liters']) ?> L · Delivered <?= (int)$bottle['bottles_delivered'] ?> · Empty returns <?= (int)$bottle['empty_returned'] ?></small></div>
+                        <strong><?= (int)$bottle['bottles_held'] ?> held</strong>
+                    </div>
+                <?php endforeach; ?>
+                <?php if (!$customerBottleBalances): ?><p class="muted">No bottle sizes are currently available.</p><?php endif; ?>
+            </div>
+
+            <div class="section-heading"><div><h2>Bottle movement history</h2><p>Deliveries and empty bottles collected by riders.</p></div></div>
+            <div class="order-list">
+                <?php foreach ($customerBottleMovements as $movement): ?>
+                    <div class="order-card">
+                        <div class="order-top"><strong><?= e($movement['product_name']) ?> · <?= e($movement['size_liters']) ?> L</strong><span class="status success">Recorded</span></div>
+                        <div class="order-bottom"><span><?= e(date('d M Y, h:i A', strtotime($movement['created_at']))) ?></span><strong><?= (int)$movement['balance_change'] >= 0 ? '+' : '' ?><?= (int)$movement['balance_change'] ?> bottles</strong></div>
+                        <div class="order-meta">Delivered: <?= (int)$movement['delivered_quantity'] ?> · Empty returned: <?= (int)$movement['empty_returned'] ?><?php if (!empty($movement['order_number'])): ?> · Order <?= e($movement['order_number']) ?><?php endif; ?><?php if (!empty($movement['rider_name'])): ?> · Rider <?= e($movement['rider_name']) ?><?php endif; ?></div>
+                    </div>
+                <?php endforeach; ?>
+                <?php if (!$customerBottleMovements): ?><div class="empty-state">Your bottle movements will appear here after your first delivery.</div><?php endif; ?>
+            </div>
+
+            <div class="section-heading"><div><h2>Bottle deposit history</h2><p>One-time deposits charged for additional bottles.</p></div></div>
+            <div class="order-list">
+                <?php foreach ($customerDepositHistory as $depositRecord): ?>
+                    <div class="order-card">
+                        <div class="order-top"><strong><?= e($depositRecord['order_number']) ?></strong><span class="status <?= customer_status_class($depositRecord['payment_status']) ?>"><?= e(customer_status_label($depositRecord['payment_status'])) ?></span></div>
+                        <div class="order-bottom"><span><?= e(date('d M Y, h:i A', strtotime($depositRecord['created_at']))) ?></span><strong><?= e(format_money($depositRecord['bottle_deposit'])) ?></strong></div>
+                        <div class="order-meta">Order status: <?= e(customer_status_label($depositRecord['order_status'])) ?></div>
+                    </div>
+                <?php endforeach; ?>
+                <?php if (!$customerDepositHistory): ?><div class="empty-state">No bottle deposits have been charged.</div><?php endif; ?>
+            </div>
+
         <?php elseif ($tab === 'settings'): ?>
 
             <div class="page-heading">
@@ -781,6 +856,9 @@ function customer_status_label($status) {
         </a>
         <a href="?tab=history" class="<?= $tab === 'history' ? 'active' : '' ?>">
             <span class="nav-icon">◷</span><small>History</small>
+        </a>
+        <a href="?tab=bottles" class="<?= $tab === 'bottles' ? 'active' : '' ?>">
+            <span class="nav-icon">♧</span><small>Bottles</small>
         </a>
         <a href="?tab=settings" class="<?= $tab === 'settings' ? 'active' : '' ?>">
             <span class="nav-icon">⚙</span><small>Settings</small>
