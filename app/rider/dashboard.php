@@ -279,6 +279,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
 
                 // Keep a customer-owned bottle ledger: bottles delivered minus empties collected.
+                $heldStmt = $pdo->prepare("
+                    SELECT COALESCE(SUM(balance_change), 0)
+                    FROM customer_bottle_transactions
+                    WHERE supplier_id = ? AND customer_id = ? AND product_id = ?
+                ");
+                $heldStmt->execute([
+                    $supplier_id,
+                    (int)$order['customer_id'],
+                    $product_id
+                ]);
+                $customerHeld = max(0, (int)$heldStmt->fetchColumn());
+
+                if ($empty_count > $customerHeld) {
+                    throw new Exception(
+                        'Customer has only ' . $customerHeld .
+                        ' reusable bottle(s) recorded for ' . $item['product_name'] . '.'
+                    );
+                }
+
                 $ledgerStmt = $pdo->prepare("\n                    INSERT INTO customer_bottle_transactions\n                    (supplier_id, customer_id, product_id, order_id, order_item_id, rider_id, delivered_quantity, empty_returned, balance_change, notes)\n                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n                    ON DUPLICATE KEY UPDATE\n                        delivered_quantity = VALUES(delivered_quantity),\n                        empty_returned = VALUES(empty_returned),\n                        balance_change = VALUES(balance_change),\n                        notes = VALUES(notes)\n                ");
                 $ledgerStmt->execute([
                     $supplier_id,
@@ -438,7 +457,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $rider_id,
                 $quantity,
                 -$quantity,
-                $notes !== '' ? $notes : 'Empty bottles collected by rider ' . $rider['name']
+                $notes !== '' ? $notes : 'Empty bottles collected by rider ' . $user['name']
             ]);
 
             $movement = $pdo->prepare("
@@ -626,6 +645,17 @@ $riderStockStmt = $pdo->prepare("
 ");
 $riderStockStmt->execute([$supplier_id, $rider_id]);
 $riderBottleStock = $riderStockStmt->fetchAll();
+
+$riderMovementStmt = $pdo->prepare("
+    SELECT sm.*, p.name AS product_name, p.size_liters
+    FROM stock_movements sm
+    INNER JOIN products p ON p.id = sm.product_id
+    WHERE sm.supplier_id = ? AND sm.rider_id = ?
+    ORDER BY sm.id DESC
+    LIMIT 30
+");
+$riderMovementStmt->execute([$supplier_id, $rider_id]);
+$riderBottleMovements = $riderMovementStmt->fetchAll();
 
 /* -------------------------------------------------
    ORDER ITEMS
@@ -1495,6 +1525,33 @@ button, input {
                         </div>
                     </section>
                 <?php endif; ?>
+
+                <div class="section-heading"><div><h2>Bottle Movement History</h2><p>Recent deliveries, customer collections and supplier handovers.</p></div></div>
+                <section class="order-card">
+                    <div class="order-body">
+                        <?php if (!$riderBottleMovements): ?>
+                            <p>No bottle movements recorded yet.</p>
+                        <?php else: ?>
+                            <div class="table-scroll">
+                                <table class="items-table">
+                                    <thead><tr><th>Date</th><th>Product</th><th>Movement</th><th>Full</th><th>Empty</th><th>Notes</th></tr></thead>
+                                    <tbody>
+                                    <?php foreach ($riderBottleMovements as $movement): ?>
+                                        <tr>
+                                            <td><?= e(date('d M Y, h:i A', strtotime($movement['created_at']))) ?></td>
+                                            <td><?= e($movement['product_name']) ?> · <?= e($movement['size_liters']) ?> L</td>
+                                            <td><?= e(ucwords(str_replace('_', ' ', $movement['movement_type']))) ?></td>
+                                            <td><?= (int)$movement['full_quantity'] ?></td>
+                                            <td><?= (int)$movement['empty_quantity'] ?></td>
+                                            <td><?= e($movement['notes'] ?? '—') ?></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                </section>
 
             <?php elseif ($tab === 'profile'): ?>
 
