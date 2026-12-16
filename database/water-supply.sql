@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1:3307
--- Generation Time: Dec 16, 2026 at 12:23 PM
+-- Generation Time: Dec 16, 2026 at 01:33 PM
 -- Server version: 11.4.9-MariaDB
 -- PHP Version: 8.3.28
 
@@ -569,8 +569,8 @@ CREATE TABLE IF NOT EXISTS `users` (
 
 INSERT INTO `users` (`id`, `supplier_id`, `name`, `email`, `phone`, `password`, `role`, `status`, `profile_image`, `last_login`, `created_at`, `updated_at`) VALUES
 (1, NULL, 'Salman Razak', 'razak.salman@gmail.com', '+923002253790', '$2y$10$PbFLHesa8YSNErwzPhdpkunk3K72hC5wGiuxEacP9CChwlfQ7sHru', 'master_admin', 'active', NULL, NULL, '2026-12-16 05:38:39', '2026-12-16 05:38:39'),
-(12, 2, 'Ahmed Bhai', 'ahmed.bhai@gmail.com', '+923000000000', '$2y$10$q4zy0pRuvUWhIyAqBH8yguBrxYogU8waLWnl0zgYlTVK/tTpiPYnq', 'owner', 'active', NULL, '2026-12-16 13:58:01', '2026-12-16 08:48:40', '2026-12-16 08:58:01'),
-(13, 2, 'Abdul Muhaymin', 'muhaymin.abdul@gmail.com', '+923152253790', '$2y$10$X2ksZglk5kmpYFR06loojOvd4zEW0/4WILoSDn3ERel/eUgIqGczO', 'customer', 'active', NULL, '2026-12-16 14:02:21', '2026-12-16 08:52:57', '2026-12-16 09:02:21'),
+(12, 2, 'Ahmed Bhai', 'ahmed.bhai@gmail.com', '+923000000000', '$2y$10$q4zy0pRuvUWhIyAqBH8yguBrxYogU8waLWnl0zgYlTVK/tTpiPYnq', 'owner', 'active', 'uploads/profiles/owner/0e0d3e9e9cc86c5339bc1a621c220abfd95f.jpg', '2026-12-16 13:58:01', '2026-12-16 08:48:40', '2026-12-16 13:03:40'),
+(13, 2, 'Abdul Muhaymin', 'muhaymin.abdul@gmail.com', '+923152253790', '$2y$10$X2ksZglk5kmpYFR06loojOvd4zEW0/4WILoSDn3ERel/eUgIqGczO', 'customer', 'active', 'uploads/profiles/customer/49707c0259331f4b1472fd7f558593437b8e.jpg', '2026-12-16 14:02:21', '2026-12-16 08:52:57', '2026-12-16 12:56:57'),
 (14, 2, 'Mangsi', 'mangsi@gmail.com', '+923001111111', '$2y$10$aqG3k/unx5TfB4Z706MyGunpMbC4CiLPVUAg1/jhO4SGSK9nMjhcK', 'rider', 'active', NULL, '2026-12-16 14:29:54', '2026-12-16 09:26:32', '2026-12-16 09:29:54');
 
 --
