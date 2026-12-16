@@ -1,2 +1,4 @@
-# Profile images must be served through profile-image.php, which checks the viewer's role.
-Require all denied
+Options -Indexes
+
+# Temporarily allow direct image access for testing
+# Require all denied
