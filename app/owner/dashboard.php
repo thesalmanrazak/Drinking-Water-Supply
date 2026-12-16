@@ -282,6 +282,126 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             /*
             |--------------------------------------------------------------------------
+            | CUSTOMER CREDIT PERMISSION
+            |--------------------------------------------------------------------------
+            */
+
+            case 'toggle_customer_credit':
+
+                $customer_id = (int)($_POST['customer_id'] ?? 0);
+                $credit_allowed = (int)($_POST['credit_allowed'] ?? 0) === 1 ? 1 : 0;
+
+                $stmt = $pdo->prepare("
+                    UPDATE customers
+                    SET credit_allowed = ?
+                    WHERE id = ? AND supplier_id = ?
+                ");
+                $stmt->execute([$credit_allowed, $customer_id, $supplier_id]);
+
+                if ($stmt->rowCount() < 1) {
+                    $check = $pdo->prepare("SELECT id FROM customers WHERE id = ? AND supplier_id = ?");
+                    $check->execute([$customer_id, $supplier_id]);
+                    if (!$check->fetch()) {
+                        throw new Exception('Customer account was not found.');
+                    }
+                }
+
+                redirect('app/owner/dashboard.php?tab=customers&customer_id=' . $customer_id . '&success=' . urlencode('Customer credit setting updated.'));
+                break;
+
+
+            /*
+            |--------------------------------------------------------------------------
+            | RECORD CUSTOMER PAYMENT
+            |--------------------------------------------------------------------------
+            */
+
+            case 'record_customer_payment':
+
+                $customer_id = (int)($_POST['customer_id'] ?? 0);
+                $order_id = (int)($_POST['order_id'] ?? 0);
+                $amount = round((float)($_POST['amount'] ?? 0), 2);
+                $method = trim($_POST['payment_method'] ?? 'cash');
+                $reference = trim($_POST['reference_no'] ?? '');
+                $notes = trim($_POST['notes'] ?? '');
+
+                if ($customer_id < 1 || $order_id < 1 || $amount <= 0) {
+                    throw new Exception('Select an outstanding order and enter a valid payment amount.');
+                }
+                if (!in_array($method, ['cash','easypaisa','jazzcash','bank_transfer'], true)) {
+                    throw new Exception('Select a valid payment method.');
+                }
+
+                $pdo->beginTransaction();
+
+                $lockOrder = $pdo->prepare("
+                    SELECT id, total FROM orders
+                    WHERE id = ? AND customer_id = ? AND supplier_id = ?
+                      AND order_status <> 'cancelled'
+                    FOR UPDATE
+                ");
+                $lockOrder->execute([$order_id, $customer_id, $supplier_id]);
+                $accountOrder = $lockOrder->fetch(PDO::FETCH_ASSOC);
+                if (!$accountOrder) {
+                    throw new Exception('The selected customer order was not found.');
+                }
+
+                $paidStmt = $pdo->prepare("
+                    SELECT COALESCE(SUM(amount),0)
+                    FROM customer_account_transactions
+                    WHERE supplier_id = ? AND customer_id = ? AND order_id = ?
+                      AND entry_type IN ('payment','credit_adjustment')
+                ");
+                $paidStmt->execute([$supplier_id, $customer_id, $order_id]);
+                $alreadyPaid = (float)$paidStmt->fetchColumn();
+                $remaining = max(0, (float)$accountOrder['total'] - $alreadyPaid);
+
+                if ($amount > $remaining + 0.009) {
+                    throw new Exception('Payment exceeds this order outstanding amount of ' . owner_money($remaining) . '.');
+                }
+
+                $accountPayment = $pdo->prepare("
+                    INSERT INTO customer_account_transactions
+                    (supplier_id, customer_id, order_id, entry_type, amount,
+                     payment_method, reference_no, notes, received_by)
+                    VALUES (?, ?, ?, 'payment', ?, ?, ?, ?, ?)
+                ");
+                $accountPayment->execute([
+                    $supplier_id, $customer_id, $order_id, $amount,
+                    $method, $reference ?: null, $notes ?: 'Payment received by owner',
+                    $owner_id
+                ]);
+
+                $paymentRecord = $pdo->prepare("
+                    INSERT INTO payments
+                    (supplier_id, customer_id, order_id, amount, payment_method,
+                     reference_no, status, paid_at)
+                    VALUES (?, ?, ?, ?, ?, ?, 'verified', NOW())
+                ");
+                $paymentRecord->execute([
+                    $supplier_id, $customer_id, $order_id, $amount,
+                    $method, $reference ?: null
+                ]);
+
+                $newPaid = $alreadyPaid + $amount;
+                $newStatus = $newPaid >= (float)$accountOrder['total'] - 0.009
+                    ? 'paid'
+                    : 'partial';
+
+                $updateOrder = $pdo->prepare("
+                    UPDATE orders SET payment_status = ?
+                    WHERE id = ? AND supplier_id = ? AND customer_id = ?
+                ");
+                $updateOrder->execute([$newStatus, $order_id, $supplier_id, $customer_id]);
+
+                $pdo->commit();
+
+                redirect('app/owner/dashboard.php?tab=customers&customer_id=' . $customer_id . '&success=' . urlencode('Customer payment recorded successfully.'));
+                break;
+
+
+            /*
+            |--------------------------------------------------------------------------
             | REJECT CUSTOMER
             |--------------------------------------------------------------------------
             */
@@ -1177,7 +1297,16 @@ $stmt = $pdo->prepare("
         u.email,
         u.phone,
         u.status AS account_status,
-        u.created_at AS registered_at
+        u.created_at AS registered_at,
+        c.credit_allowed,
+        COALESCE((
+            SELECT SUM(CASE
+                WHEN atx.entry_type IN ('charge','debit_adjustment') THEN atx.amount
+                WHEN atx.entry_type IN ('payment','credit_adjustment') THEN -atx.amount
+                ELSE 0 END)
+            FROM customer_account_transactions atx
+            WHERE atx.supplier_id = c.supplier_id AND atx.customer_id = c.id
+        ), 0) AS outstanding_balance
     FROM customers c
     INNER JOIN users u ON u.id = c.user_id
     WHERE c.supplier_id = ?
@@ -1189,6 +1318,67 @@ $stmt = $pdo->prepare("
 
 $stmt->execute([$supplier_id, $supplier_id]);
 $customers = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+$selected_customer_id = (int)($_GET['customer_id'] ?? 0);
+$selectedCustomer = null;
+$customerAccountTransactions = [];
+$customerAccountOrders = [];
+$customerAccountBalance = 0.0;
+
+if ($selected_customer_id > 0) {
+    $detailStmt = $pdo->prepare("
+        SELECT c.id, c.credit_allowed, u.name, u.phone, u.email, u.status
+        FROM customers c
+        INNER JOIN users u ON u.id = c.user_id
+        WHERE c.id = ? AND c.supplier_id = ? AND u.supplier_id = ?
+          AND u.role = 'customer'
+        LIMIT 1
+    ");
+    $detailStmt->execute([$selected_customer_id, $supplier_id, $supplier_id]);
+    $selectedCustomer = $detailStmt->fetch(PDO::FETCH_ASSOC);
+
+    if ($selectedCustomer) {
+        $balanceStmt = $pdo->prepare("
+            SELECT COALESCE(SUM(CASE
+                WHEN entry_type IN ('charge','debit_adjustment') THEN amount
+                WHEN entry_type IN ('payment','credit_adjustment') THEN -amount
+                ELSE 0 END), 0)
+            FROM customer_account_transactions
+            WHERE supplier_id = ? AND customer_id = ?
+        ");
+        $balanceStmt->execute([$supplier_id, $selected_customer_id]);
+        $customerAccountBalance = (float)$balanceStmt->fetchColumn();
+
+        $txStmt = $pdo->prepare("
+            SELECT t.*, o.order_number, u.name AS received_by_name
+            FROM customer_account_transactions t
+            LEFT JOIN orders o ON o.id = t.order_id
+            LEFT JOIN users u ON u.id = t.received_by
+            WHERE t.supplier_id = ? AND t.customer_id = ?
+            ORDER BY t.id DESC LIMIT 100
+        ");
+        $txStmt->execute([$supplier_id, $selected_customer_id]);
+        $customerAccountTransactions = $txStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $orderStmt = $pdo->prepare("
+            SELECT o.id, o.order_number, o.total, o.payment_status, o.order_status,
+                   COALESCE(SUM(CASE WHEN t.entry_type IN ('payment','credit_adjustment')
+                                     THEN t.amount ELSE 0 END), 0) AS amount_paid
+            FROM orders o
+            LEFT JOIN customer_account_transactions t
+              ON t.order_id = o.id AND t.supplier_id = o.supplier_id
+            WHERE o.supplier_id = ? AND o.customer_id = ?
+              AND o.order_status <> 'cancelled'
+            GROUP BY o.id
+            HAVING o.total - amount_paid > 0.009
+            ORDER BY o.id ASC
+        ");
+        $orderStmt->execute([$supplier_id, $selected_customer_id]);
+        $customerAccountOrders = $orderStmt->fetchAll(PDO::FETCH_ASSOC);
+    } else {
+        $selected_customer_id = 0;
+    }
+}
 
 
 /*
@@ -2478,10 +2668,94 @@ tbody tr:last-child td {
 
             <?php elseif ($tab === 'customers'): ?>
 
+                <?php if ($selectedCustomer): ?>
+
+                    <div class="page-heading">
+                        <div>
+                            <h1><?= owner_h($selectedCustomer['name']) ?> — Account</h1>
+                            <p><?= owner_h($selectedCustomer['phone']) ?> · Individual customer balance and payment record.</p>
+                        </div>
+                        <a class="btn btn-secondary" href="<?= owner_url('customers') ?>">← All Customers</a>
+                    </div>
+
+                    <div class="stats-grid">
+                        <div class="stat-card"><div class="stat-label">Outstanding Balance</div><strong class="stat-value"><?= owner_money(max(0, $customerAccountBalance)) ?></strong><div class="stat-foot">Charges less verified receipts</div></div>
+                        <div class="stat-card"><div class="stat-label">Account Credit</div><strong class="stat-value"><?= owner_money(max(0, -$customerAccountBalance)) ?></strong><div class="stat-foot">Customer credit / overpayment</div></div>
+                        <div class="stat-card"><div class="stat-label">Credit Permission</div><strong class="stat-value" style="font-size:20px;"><?= (int)$selectedCustomer['credit_allowed'] === 1 ? 'Enabled' : 'Disabled' ?></strong><div class="stat-foot">Controls delivery without immediate cash collection</div></div>
+                    </div>
+
+                    <section class="panel">
+                        <div class="panel-heading"><div><h2>Running Balance Permission</h2><p>Allow this customer to receive deliveries on account.</p></div></div>
+                        <form method="post" class="action-row">
+                            <input type="hidden" name="csrf_token" value="<?= owner_h(csrf_token()) ?>">
+                            <input type="hidden" name="action" value="toggle_customer_credit">
+                            <input type="hidden" name="customer_id" value="<?= (int)$selectedCustomer['id'] ?>">
+                            <select name="credit_allowed" required>
+                                <option value="1" <?= (int)$selectedCustomer['credit_allowed'] === 1 ? 'selected' : '' ?>>Credit Allowed</option>
+                                <option value="0" <?= (int)$selectedCustomer['credit_allowed'] === 0 ? 'selected' : '' ?>>Credit Disabled — collect payment on delivery</option>
+                            </select>
+                            <button class="btn btn-primary" type="submit">Save Setting</button>
+                        </form>
+                    </section>
+
+                    <section class="panel">
+                        <div class="panel-heading"><div><h2>Record Customer Payment</h2><p>Record a full or partial payment against one outstanding order.</p></div></div>
+                        <?php if ($customerAccountOrders): ?>
+                            <form method="post" class="form-grid">
+                                <input type="hidden" name="csrf_token" value="<?= owner_h(csrf_token()) ?>">
+                                <input type="hidden" name="action" value="record_customer_payment">
+                                <input type="hidden" name="customer_id" value="<?= (int)$selectedCustomer['id'] ?>">
+                                <div class="form-group">
+                                    <label>Outstanding Order</label>
+                                    <select name="order_id" required>
+                                        <option value="">Choose order</option>
+                                        <?php foreach ($customerAccountOrders as $accountOrder): ?>
+                                            <option value="<?= (int)$accountOrder['id'] ?>"><?= owner_h($accountOrder['order_number']) ?> · Due <?= owner_money((float)$accountOrder['total'] - (float)$accountOrder['amount_paid']) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="form-group"><label>Amount Received (Rs.)</label><input type="number" name="amount" min="0.01" step="0.01" required></div>
+                                <div class="form-group">
+                                    <label>Payment Method</label>
+                                    <select name="payment_method" required>
+                                        <option value="cash">Cash</option><option value="easypaisa">EasyPaisa</option><option value="jazzcash">JazzCash</option><option value="bank_transfer">Bank Transfer</option>
+                                    </select>
+                                </div>
+                                <div class="form-group"><label>Reference No. (Optional)</label><input type="text" name="reference_no" maxlength="100"></div>
+                                <div class="form-group"><label>Notes (Optional)</label><input type="text" name="notes" maxlength="255"></div>
+                                <div class="form-group"><button class="btn btn-primary" type="submit">Record Payment</button></div>
+                            </form>
+                        <?php else: ?>
+                            <p>No outstanding orders. This customer has no payment due.</p>
+                        <?php endif; ?>
+                    </section>
+
+                    <section class="panel">
+                        <div class="panel-heading"><div><h2>Account Transaction History</h2><p>Order charges and payments recorded for this customer.</p></div></div>
+                        <div class="table-wrap">
+                            <table><thead><tr><th>Date</th><th>Type</th><th>Order</th><th>Method</th><th>Debit / Credit</th><th>Notes</th></tr></thead><tbody>
+                            <?php if (!$customerAccountTransactions): ?><tr><td colspan="6">No account transactions found.</td></tr><?php else: ?>
+                                <?php foreach ($customerAccountTransactions as $tx): ?>
+                                    <tr>
+                                        <td><?= owner_date($tx['created_at']) ?></td>
+                                        <td><?= owner_h(ucwords(str_replace('_',' ',$tx['entry_type']))) ?></td>
+                                        <td><?= owner_h($tx['order_number'] ?? '—') ?></td>
+                                        <td><?= owner_h($tx['payment_method'] ? str_replace('_',' ',$tx['payment_method']) : '—') ?></td>
+                                        <td><strong><?= in_array($tx['entry_type'], ['charge','debit_adjustment'], true) ? '− ' : '+ ' ?><?= owner_money($tx['amount']) ?></strong></td>
+                                        <td><?= owner_h($tx['notes'] ?? '—') ?></td>
+                                    </tr>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                            </tbody></table>
+                        </div>
+                    </section>
+
+                <?php else: ?>
+
                 <div class="page-heading">
                     <div>
                         <h1>Customers</h1>
-                        <p>Review registrations and manage customer approvals.</p>
+                        <p>Review registrations and manage each customer's account and running balance.</p>
                     </div>
                 </div>
 
@@ -2496,7 +2770,10 @@ tbody tr:last-child td {
                                     <th>Phone</th>
                                     <th>Email</th>
                                     <th>Registration Date</th>
+                                    <th>Credit</th>
+                                    <th>Outstanding</th>
                                     <th>Status</th>
+                                    <th>Account</th>
                                     <th>Action</th>
                                 </tr>
                             </thead>
@@ -2506,7 +2783,7 @@ tbody tr:last-child td {
                             <?php if (!$customers): ?>
 
                                 <tr>
-                                    <td colspan="6">No customers found.</td>
+                                    <td colspan="8">No customers found.</td>
                                 </tr>
 
                             <?php else: ?>
@@ -2519,12 +2796,15 @@ tbody tr:last-child td {
                                         <td><?= owner_h($customer['phone']) ?></td>
                                         <td><?= owner_h($customer['email'] ?? '—') ?></td>
                                         <td><?= owner_date($customer['registered_at']) ?></td>
-
+                                        <td><?= (int)$customer['credit_allowed'] === 1 ? 'Allowed' : 'Disabled' ?></td>
+                                        <td><strong><?= owner_money(max(0, (float)$customer['outstanding_balance'])) ?></strong></td>
                                         <td>
                                             <span class="badge <?= owner_badge($customer['account_status']) ?>">
                                                 <?= owner_h($customer['account_status']) ?>
                                             </span>
                                         </td>
+
+                                        <td><a class="btn btn-primary btn-small" href="<?= owner_url('customers') ?>&customer_id=<?= (int)$customer['id'] ?>">View Account</a></td>
 
                                         <td>
 
@@ -2574,6 +2854,8 @@ tbody tr:last-child td {
                     </div>
 
                 </section>
+
+                <?php endif; ?>
 
 
             <?php elseif ($tab === 'riders'): ?>
