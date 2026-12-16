@@ -22,7 +22,9 @@ function profile_image_upload(PDO $pdo, int $userId, string $role, int $supplier
     if (!$imageInfo) {
         throw new Exception('Please upload a valid image file.');
     }
-    $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
+    // Use the MIME type detected from the image itself. This avoids requiring
+    // PHP's optional Fileinfo extension on local WAMP installations.
+    $mime = $imageInfo['mime'] ?? '';
     $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
     if (!isset($extensions[$mime])) {
         throw new Exception('Only JPG, PNG and WebP images are supported.');

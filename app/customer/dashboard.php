@@ -441,7 +441,7 @@ function customer_status_label($status) {
             </div>
             <div class="profile-avatar">
                 <?php if (!empty($user['profile_image'])): ?>
-                    <img src="<?= e(profile_image_url($user['profile_image'], $userId)) ?>" alt="Your profile picture">
+                    <a href="<?= e(profile_image_url($user['profile_image'], $userId)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block;"><img src="<?= e(profile_image_url($user['profile_image'], $userId)) ?>" alt="Your profile picture"></a>
                 <?php else: ?>
                     <?= e(strtoupper(substr($firstName, 0, 1))) ?>
                 <?php endif; ?>
@@ -833,7 +833,7 @@ function customer_status_label($status) {
                 <h2>Profile picture</h2>
                 <p class="muted">Only you and Master Admin can view this picture.</p>
                 <?php if (!empty($user['profile_image'])): ?>
-                    <img class="account-profile-image" src="<?= e(profile_image_url($user['profile_image'], $userId)) ?>" alt="Your profile picture">
+                    <a href="<?= e(profile_image_url($user['profile_image'], $userId)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block;"><img class="account-profile-image" src="<?= e(profile_image_url($user['profile_image'], $userId)) ?>" alt="Your profile picture"></a>
                 <?php endif; ?>
                 <form method="POST" enctype="multipart/form-data" class="app-form compact-form">
                     <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">

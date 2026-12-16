@@ -1396,7 +1396,7 @@ button, input {
             <div class="rider-mini">
                 <div class="avatar">
                     <?php if (!empty($rider['profile_image'])): ?>
-                        <img src="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" alt="Your profile picture">
+                        <a href="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block;"><img src="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" alt="Your profile picture"></a>
                     <?php else: ?>
                         <?= e(strtoupper(substr($rider['name'], 0, 1))) ?>
                     <?php endif; ?>
@@ -1640,7 +1640,7 @@ button, input {
                     <h3>Profile picture</h3>
                     <p>Only you and Master Admin can view this picture.</p>
                     <?php if (!empty($rider['profile_image'])): ?>
-                        <img class="account-profile-image" src="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" alt="Your profile picture">
+                        <a href="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block;"><img class="account-profile-image" src="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" alt="Your profile picture"></a>
                     <?php endif; ?>
                     <form method="POST" enctype="multipart/form-data" action="<?= e(rider_url('profile')) ?>">
 
