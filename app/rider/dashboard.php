@@ -1396,7 +1396,7 @@ button, input {
             <div class="rider-mini">
                 <div class="avatar">
                     <?php if (!empty($rider['profile_image'])): ?>
-                        <a href="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block;"><img src="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" alt="Your profile picture"></a>
+                        <a href="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block; width: 50px; height: 50px;"><img src="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" alt="Your profile picture"></a>
                     <?php else: ?>
                         <?= e(strtoupper(substr($rider['name'], 0, 1))) ?>
                     <?php endif; ?>

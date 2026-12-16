@@ -2338,9 +2338,9 @@ tbody tr:last-child td {
 
         <div class="sidebar-bottom">
             <div class="sidebar-profile">
-                <div class="profile-avatar">
+                <div class="profile-avatar" style="width: 50px; height: 50px;">
                     <?php if (!empty($user['profile_image'])): ?>
-                        <a href="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block;"><img src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture"></a>
+                        <a href="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block; width: 50px; height: 50px;"><img src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture"></a>
                     <?php else: ?>
                         <?= strtoupper(substr($user['name'] ?? 'O', 0, 1)) ?>
                     <?php endif; ?>
@@ -2386,9 +2386,9 @@ tbody tr:last-child td {
                 </div>
 
                 <div class="topbar-user">
-                    <div class="profile-avatar">
+                    <div class="profile-avatar" style="width: 50px; height: 50px;">
                         <?php if (!empty($user['profile_image'])): ?>
-                            <a href="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block;"><img src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture"></a>
+                            <a href="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" target="_blank" rel="noopener noreferrer" aria-label="Open profile image in a new tab" style="display:inline-block; width: 50px; height: 50px;"><img src="<?= e(profile_image_url($user['profile_image'], $owner_id)) ?>" alt="Your profile picture"></a>
                         <?php else: ?>
                             <?= strtoupper(substr($user['name'] ?? 'O', 0, 1)) ?>
                         <?php endif; ?>
