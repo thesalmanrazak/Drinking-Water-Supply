@@ -1409,7 +1409,7 @@ if ($selected_customer_id > 0) {
             LEFT JOIN customer_account_transactions t
               ON t.order_id = o.id AND t.supplier_id = o.supplier_id
             WHERE o.supplier_id = ? AND o.customer_id = ?
-              AND o.order_status <> 'cancelled'
+              AND o.order_status = 'delivered'
             GROUP BY o.id
             HAVING o.total - amount_paid > 0.009
             ORDER BY o.id ASC
