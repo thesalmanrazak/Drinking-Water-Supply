@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/profile-images.php';
 
 $required_role = 'customer';
 require_once __DIR__ . '/../../includes/role-check.php';
@@ -13,7 +14,7 @@ $supplierId = (int)$user['supplier_id'];
 
 // Load complete customer account details
 $stmt = $pdo->prepare("
-    SELECT name, email, phone
+    SELECT name, email, phone, profile_image
     FROM users
     WHERE id = ? AND role = 'customer'
     LIMIT 1
@@ -64,6 +65,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     try {
+
+        if ($action === 'upload_profile_image') {
+            profile_image_upload($pdo, $userId, 'customer', $supplierId, $_FILES['profile_image'] ?? []);
+            redirect('/app/customer/dashboard.php?tab=settings');
+        }
 
         /* PLACE ORDER */
         if ($action === 'place_order') {
@@ -434,7 +440,11 @@ function customer_status_label($status) {
                 <p>Your water delivery, made simple.</p>
             </div>
             <div class="profile-avatar">
-                <?= e(strtoupper(substr($firstName, 0, 1))) ?>
+                <?php if (!empty($user['profile_image'])): ?>
+                    <img src="<?= e(profile_image_url($user['profile_image'], $userId)) ?>" alt="Your profile picture">
+                <?php else: ?>
+                    <?= e(strtoupper(substr($firstName, 0, 1))) ?>
+                <?php endif; ?>
             </div>
         </div>
 
@@ -817,6 +827,23 @@ function customer_status_label($status) {
                 <span class="eyebrow">YOUR ACCOUNT</span>
                 <h1>Settings</h1>
                 <p>Manage your personal details and delivery addresses.</p>
+            </div>
+
+            <div class="settings-card">
+                <h2>Profile picture</h2>
+                <p class="muted">Only you and Master Admin can view this picture.</p>
+                <?php if (!empty($user['profile_image'])): ?>
+                    <img class="account-profile-image" src="<?= e(profile_image_url($user['profile_image'], $userId)) ?>" alt="Your profile picture">
+                <?php endif; ?>
+                <form method="POST" enctype="multipart/form-data" class="app-form compact-form">
+                    <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                    <input type="hidden" name="action" value="upload_profile_image">
+                    <div class="field">
+                        <label>Choose image (JPG, PNG or WebP · max 5 MB)</label>
+                        <input type="file" name="profile_image" accept="image/jpeg,image/png,image/webp" required>
+                    </div>
+                    <button type="submit" class="primary-btn">Upload profile picture</button>
+                </form>
             </div>
 
             <div class="settings-card">
