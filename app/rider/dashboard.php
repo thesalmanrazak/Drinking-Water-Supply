@@ -102,7 +102,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             /* Lock and validate the order */
 
             $stmt = $pdo->prepare("
-                SELECT id, order_number, payment_method, payment_status
+                SELECT id, customer_id, order_number, payment_method, payment_status
                 FROM orders
                 WHERE id = ?
                 AND rider_id = ?
@@ -276,6 +276,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $empty_count,
                     $item_id,
                     $order_id
+                ]);
+
+                // Keep a customer-owned bottle ledger: bottles delivered minus empties collected.
+                $ledgerStmt = $pdo->prepare("\n                    INSERT INTO customer_bottle_transactions\n                    (supplier_id, customer_id, product_id, order_id, order_item_id, rider_id, delivered_quantity, empty_returned, balance_change, notes)\n                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\n                    ON DUPLICATE KEY UPDATE\n                        delivered_quantity = VALUES(delivered_quantity),\n                        empty_returned = VALUES(empty_returned),\n                        balance_change = VALUES(balance_change),\n                        notes = VALUES(notes)\n                ");
+                $ledgerStmt->execute([
+                    $supplier_id,
+                    (int)$order['customer_id'],
+                    $product_id,
+                    $order_id,
+                    $item_id,
+                    $rider_id,
+                    $quantity,
+                    $empty_count,
+                    $quantity - $empty_count,
+                    'Delivery recorded through order ' . $order['order_number']
                 ]);
             }
 
