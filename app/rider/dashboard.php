@@ -102,14 +102,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             /* Lock and validate the order */
 
             $stmt = $pdo->prepare("
-                SELECT o.id, o.customer_id, o.order_number, o.payment_method, o.payment_status,
+                SELECT o.id, o.customer_id, o.order_number, o.total, o.payment_method, o.payment_status,
                        c.credit_allowed
                 FROM orders o
                 INNER JOIN customers c ON c.id = o.customer_id
-                WHERE id = ?
-                AND rider_id = ?
-                AND supplier_id = ?
-                AND order_status IN ('assigned', 'out_for_delivery')
+                WHERE o.id = ?
+                AND o.rider_id = ?
+                AND o.supplier_id = ?
+                AND o.order_status IN ('assigned', 'out_for_delivery')
                 FOR UPDATE
             ");
 
@@ -357,11 +357,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     INSERT INTO customer_account_transactions
                     (supplier_id, customer_id, order_id, entry_type, amount,
                      payment_method, notes, received_by, transaction_key)
-                    SELECT supplier_id, customer_id, id, 'payment', total,
+                    SELECT o.supplier_id, o.customer_id, o.id, 'payment',
+                           GREATEST(o.total - COALESCE((
+                               SELECT SUM(t.amount)
+                               FROM customer_account_transactions t
+                               WHERE t.order_id = o.id AND t.supplier_id = o.supplier_id
+                                 AND t.entry_type IN ('payment','credit_adjustment')
+                           ), 0), 0),
                            'cash', CONCAT('Cash collected by rider ', ?), ?,
-                           CONCAT('order-cash:', id)
-                    FROM orders
-                    WHERE id = ? AND supplier_id = ?
+                           CONCAT('order-cash:', o.id)
+                    FROM orders o
+                    WHERE o.id = ? AND o.supplier_id = ?
                     ON DUPLICATE KEY UPDATE transaction_key = VALUES(transaction_key)
                 ");
                 $accountPayment->execute([$rider_id, $rider_id, $order_id, $supplier_id]);
