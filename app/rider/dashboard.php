@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../../includes/functions.php';
+require_once __DIR__ . '/../../includes/profile-images.php';
 
 $required_role = 'rider';
 require_once __DIR__ . '/../../includes/role-check.php';
@@ -57,6 +58,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
     try {
+
+        if ($action === 'upload_profile_image') {
+            profile_image_upload($pdo, $rider_id, 'rider', $supplier_id, $_FILES['profile_image'] ?? []);
+            redirect('app/rider/dashboard.php?tab=profile&success=' . urlencode('Profile picture updated successfully.'));
+        }
 
         /* START DELIVERY */
 
@@ -590,7 +596,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 ------------------------------------------------- */
 
 $userStmt = $pdo->prepare("
-    SELECT id, name, email, phone
+    SELECT id, name, email, phone, profile_image
     FROM users
     WHERE id = ?
       AND supplier_id = ?
@@ -1375,7 +1381,11 @@ button, input {
 
             <div class="rider-mini">
                 <div class="avatar">
-                    <?= e(strtoupper(substr($rider['name'], 0, 1))) ?>
+                    <?php if (!empty($rider['profile_image'])): ?>
+                        <img src="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" alt="Your profile picture">
+                    <?php else: ?>
+                        <?= e(strtoupper(substr($rider['name'], 0, 1))) ?>
+                    <?php endif; ?>
                 </div>
 
                 <div>
@@ -1612,6 +1622,21 @@ button, input {
                 </div>
 
                 <div class="profile-card">
+
+                    <h3>Profile picture</h3>
+                    <p>Only you and Master Admin can view this picture.</p>
+                    <?php if (!empty($rider['profile_image'])): ?>
+                        <img class="account-profile-image" src="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" alt="Your profile picture">
+                    <?php endif; ?>
+                    <form method="POST" enctype="multipart/form-data" action="<?= e(rider_url('profile')) ?>" style="margin-bottom:24px;">
+                        <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
+                        <input type="hidden" name="action" value="upload_profile_image">
+                        <div class="form-group">
+                            <label>Choose image (JPG, PNG or WebP · max 5 MB)</label>
+                            <input type="file" name="profile_image" accept="image/jpeg,image/png,image/webp" required>
+                        </div>
+                        <button class="btn btn-primary" type="submit">Upload profile picture</button>
+                    </form>
 
                     <form method="POST" action="<?= e(rider_url('profile')) ?>">
 
