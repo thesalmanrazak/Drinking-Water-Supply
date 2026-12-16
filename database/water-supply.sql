@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1:3307
--- Generation Time: Dec 16, 2026 at 11:12 AM
+-- Generation Time: Dec 16, 2026 at 12:23 PM
 -- Server version: 11.4.9-MariaDB
 -- PHP Version: 8.3.28
 
@@ -120,6 +120,48 @@ INSERT INTO `customers` (`id`, `supplier_id`, `user_id`, `customer_code`, `credi
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `customer_account_transactions`
+--
+
+DROP TABLE IF EXISTS `customer_account_transactions`;
+CREATE TABLE IF NOT EXISTS `customer_account_transactions` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `supplier_id` bigint(20) UNSIGNED NOT NULL,
+  `customer_id` bigint(20) UNSIGNED NOT NULL,
+  `order_id` bigint(20) UNSIGNED DEFAULT NULL,
+  `entry_type` enum('charge','payment','credit_adjustment','debit_adjustment') NOT NULL,
+  `amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `payment_method` varchar(30) DEFAULT NULL,
+  `reference_no` varchar(100) DEFAULT NULL,
+  `notes` varchar(255) DEFAULT NULL,
+  `received_by` bigint(20) UNSIGNED DEFAULT NULL,
+  `transaction_key` varchar(100) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `unique_account_transaction_key` (`transaction_key`),
+  KEY `idx_account_customer_date` (`supplier_id`,`customer_id`,`created_at`),
+  KEY `idx_account_order` (`order_id`),
+  KEY `idx_account_type` (`entry_type`)
+) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `customer_account_transactions`
+--
+
+INSERT INTO `customer_account_transactions` (`id`, `supplier_id`, `customer_id`, `order_id`, `entry_type`, `amount`, `payment_method`, `reference_no`, `notes`, `received_by`, `transaction_key`, `created_at`) VALUES
+(1, 2, 2, 5, 'charge', 1300.00, NULL, NULL, 'Opening balance from order WS-20261216-51A139', NULL, 'order:5', '2026-12-16 09:21:16'),
+(2, 2, 2, 6, 'charge', 300.00, NULL, NULL, 'Opening balance from order WS-20261216-5520EC', NULL, 'order:6', '2026-12-16 09:56:27'),
+(3, 2, 2, 7, 'charge', 950.00, NULL, NULL, 'Opening balance from order WS-20261216-73A4D7', NULL, 'order:7', '2026-12-16 10:16:55'),
+(4, 2, 2, 5, 'payment', 1300.00, 'cash', NULL, 'Opening balance payment backfill', NULL, 'payment:5', '2026-12-16 09:34:40'),
+(5, 2, 2, 6, 'payment', 300.00, 'cash', NULL, 'Opening balance payment backfill', NULL, 'payment:6', '2026-12-16 09:58:56'),
+(6, 2, 2, 7, 'payment', 950.00, 'cash', NULL, 'Opening balance payment backfill', NULL, 'payment:7', '2026-12-16 11:01:18'),
+(7, 2, 2, 8, 'charge', 150.00, NULL, NULL, 'Delivered order WS-20261216-37BFC4', NULL, 'order:8', '2026-12-16 11:59:41'),
+(8, 2, 2, 8, 'payment', 50.00, 'cash', NULL, 'First partial payment', 12, NULL, '2026-12-16 12:02:18'),
+(9, 2, 2, 8, 'payment', 100.00, 'cash', NULL, 'Final payment', 12, NULL, '2026-12-16 12:03:22');
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `customer_bottle_transactions`
 --
 
@@ -142,7 +184,7 @@ CREATE TABLE IF NOT EXISTS `customer_bottle_transactions` (
   KEY `idx_customer_bottle_balance` (`customer_id`,`product_id`),
   KEY `idx_customer_bottle_supplier` (`supplier_id`,`customer_id`),
   KEY `idx_customer_bottle_order` (`order_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=5 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `customer_bottle_transactions`
@@ -152,7 +194,8 @@ INSERT INTO `customer_bottle_transactions` (`id`, `supplier_id`, `customer_id`, 
 (1, 2, 2, 4, 5, 7, 14, 2, 0, 2, 'Historical delivery backfill: WS-20261216-51A139', '2026-12-16 09:34:40'),
 (2, 2, 2, 4, 6, 8, 14, 2, 0, 2, 'Delivery recorded through order WS-20261216-5520EC', '2026-12-16 09:58:56'),
 (3, 2, 2, 4, 7, 9, 14, 3, 2, 1, 'Delivery recorded through order WS-20261216-73A4D7', '2026-12-16 11:01:18'),
-(4, 2, 2, 4, NULL, NULL, 14, 0, 2, -2, 'collection of 3 bottles from customer which was due', '2026-12-16 11:05:41');
+(4, 2, 2, 4, NULL, NULL, 14, 0, 2, -2, 'collection of 3 bottles from customer which was due', '2026-12-16 11:05:41'),
+(5, 2, 2, 4, 8, 10, 14, 1, 0, 1, 'Delivery recorded through order WS-20261216-37BFC4', '2026-12-16 11:59:41');
 
 -- --------------------------------------------------------
 
@@ -176,7 +219,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `delivery_fee` decimal(12,2) NOT NULL DEFAULT 0.00,
   `total` decimal(12,2) NOT NULL DEFAULT 0.00,
   `payment_method` varchar(30) NOT NULL,
-  `payment_status` enum('pending','paid','failed','refunded') NOT NULL DEFAULT 'pending',
+  `payment_status` enum('pending','partial','paid','failed','refunded') NOT NULL DEFAULT 'pending',
   `order_status` enum('pending','confirmed','assigned','out_for_delivery','delivered','cancelled') NOT NULL DEFAULT 'pending',
   `notes` text DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT current_timestamp(),
@@ -186,7 +229,7 @@ CREATE TABLE IF NOT EXISTS `orders` (
   KEY `idx_customer_orders` (`customer_id`,`created_at`),
   KEY `idx_supplier_orders` (`supplier_id`,`order_status`),
   KEY `idx_orders_rider_status` (`rider_id`,`order_status`)
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `orders`
@@ -195,7 +238,8 @@ CREATE TABLE IF NOT EXISTS `orders` (
 INSERT INTO `orders` (`id`, `supplier_id`, `customer_id`, `user_id`, `rider_id`, `assigned_at`, `order_number`, `address_id`, `delivery_address`, `subtotal`, `bottle_deposit`, `delivery_fee`, `total`, `payment_method`, `payment_status`, `order_status`, `notes`, `created_at`, `updated_at`) VALUES
 (5, 2, 2, 13, 14, '2026-12-16 14:26:38', 'WS-20261216-51A139', 3, 'Badar Comm. Street 8 - Badar Comm. Street 8, Badar Commercial, Karachi', 300.00, 1000.00, 0.00, 1300.00, 'cash', 'paid', 'delivered', 'first order by Abdul Muhayming 2 bottles of 11ltr', '2026-12-16 09:21:16', '2026-12-16 09:34:40'),
 (6, 2, 2, 13, 14, '2026-12-16 14:57:58', 'WS-20261216-5520EC', 3, 'Badar Comm. Street 8 - Badar Comm. Street 8, Badar Commercial, Karachi', 300.00, 0.00, 0.00, 300.00, 'cash', 'paid', 'delivered', '', '2026-12-16 09:56:27', '2026-12-16 09:58:56'),
-(7, 2, 2, 13, 14, '2026-12-16 15:56:22', 'WS-20261216-73A4D7', 3, 'Badar Comm. Street 8 - Badar Comm. Street 8, Badar Commercial, Karachi', 450.00, 500.00, 0.00, 950.00, 'cash', 'paid', 'delivered', 'checking return empty bottles', '2026-12-16 10:16:55', '2026-12-16 11:01:18');
+(7, 2, 2, 13, 14, '2026-12-16 15:56:22', 'WS-20261216-73A4D7', 3, 'Badar Comm. Street 8 - Badar Comm. Street 8, Badar Commercial, Karachi', 450.00, 500.00, 0.00, 950.00, 'cash', 'paid', 'delivered', 'checking return empty bottles', '2026-12-16 10:16:55', '2026-12-16 11:01:18'),
+(8, 2, 2, 13, 14, '2026-12-16 16:57:05', 'WS-20261216-37BFC4', 3, 'Badar Comm. Street 8 - Badar Comm. Street 8, Badar Commercial, Karachi', 150.00, 0.00, 0.00, 150.00, 'cash', 'paid', 'delivered', '', '2026-12-16 11:55:46', '2026-12-16 12:03:22');
 
 -- --------------------------------------------------------
 
@@ -217,7 +261,7 @@ CREATE TABLE IF NOT EXISTS `order_items` (
   `line_total` decimal(12,2) NOT NULL DEFAULT 0.00,
   PRIMARY KEY (`id`),
   KEY `idx_order_items_order` (`order_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=10 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `order_items`
@@ -226,7 +270,8 @@ CREATE TABLE IF NOT EXISTS `order_items` (
 INSERT INTO `order_items` (`id`, `order_id`, `product_id`, `product_name`, `size_liters`, `quantity`, `empty_bottles_returned`, `unit_price`, `bottle_deposit`, `line_total`) VALUES
 (7, 5, 4, '11 Liter Water Bottle', 11.00, 2, 0, 150.00, 500.00, 300.00),
 (8, 6, 4, '11 Liter Water Bottle', 11.00, 2, 0, 150.00, 500.00, 300.00),
-(9, 7, 4, '11 Liter Water Bottle', 11.00, 3, 2, 150.00, 500.00, 450.00);
+(9, 7, 4, '11 Liter Water Bottle', 11.00, 3, 2, 150.00, 500.00, 450.00),
+(10, 8, 4, '11 Liter Water Bottle', 11.00, 1, 0, 150.00, 500.00, 150.00);
 
 -- --------------------------------------------------------
 
@@ -249,7 +294,7 @@ CREATE TABLE IF NOT EXISTS `payments` (
   PRIMARY KEY (`id`),
   KEY `idx_customer_payments` (`customer_id`,`created_at`),
   KEY `idx_payment_order` (`order_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=11 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `payments`
@@ -258,7 +303,9 @@ CREATE TABLE IF NOT EXISTS `payments` (
 INSERT INTO `payments` (`id`, `supplier_id`, `customer_id`, `order_id`, `amount`, `payment_method`, `reference_no`, `status`, `paid_at`, `created_at`) VALUES
 (5, 2, 2, 5, 1300.00, 'cash', NULL, 'verified', '2026-12-16 14:34:40', '2026-12-16 09:21:16'),
 (6, 2, 2, 6, 300.00, 'cash', NULL, 'verified', '2026-12-16 14:58:56', '2026-12-16 09:56:27'),
-(7, 2, 2, 7, 950.00, 'cash', NULL, 'verified', '2026-12-16 16:01:18', '2026-12-16 10:16:55');
+(7, 2, 2, 7, 950.00, 'cash', NULL, 'verified', '2026-12-16 16:01:18', '2026-12-16 10:16:55'),
+(9, 2, 2, 8, 50.00, 'cash', NULL, 'verified', '2026-12-16 17:02:18', '2026-12-16 12:02:18'),
+(10, 2, 2, 8, 100.00, 'cash', NULL, 'verified', '2026-12-16 17:03:22', '2026-12-16 12:03:22');
 
 -- --------------------------------------------------------
 
@@ -376,14 +423,14 @@ CREATE TABLE IF NOT EXISTS `rider_inventory` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `unique_rider_product` (`supplier_id`,`rider_id`,`product_id`),
   KEY `idx_rider_inventory` (`rider_id`,`supplier_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `rider_inventory`
 --
 
 INSERT INTO `rider_inventory` (`id`, `supplier_id`, `rider_id`, `product_id`, `full_bottles`, `empty_bottles`, `updated_at`) VALUES
-(4, 2, 14, 4, 0, 0, '2026-12-16 11:10:13');
+(4, 2, 14, 4, 0, 0, '2026-12-16 11:59:41');
 
 -- --------------------------------------------------------
 
@@ -410,7 +457,7 @@ CREATE TABLE IF NOT EXISTS `stock_movements` (
   KEY `idx_stock_supplier` (`supplier_id`,`created_at`),
   KEY `idx_stock_rider` (`rider_id`,`created_at`),
   KEY `idx_stock_order` (`order_id`)
-) ENGINE=InnoDB AUTO_INCREMENT=25 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=27 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 --
 -- Dumping data for table `stock_movements`
@@ -428,7 +475,9 @@ INSERT INTO `stock_movements` (`id`, `supplier_id`, `product_id`, `movement_type
 (21, 2, 4, 'issue_to_rider', 14, NULL, 'supplier', 'rider', 3, 0, 'Full bottles issued to rider', 12, '2026-12-16 11:01:12'),
 (22, 2, 4, 'delivery', 14, 7, 'rider', 'rider', -3, 2, 'Delivered through order WS-20261216-73A4D7', 14, '2026-12-16 11:01:18'),
 (23, 2, 4, 'customer_return', 14, NULL, 'customer', 'rider', 0, 2, 'Collected from Abdul Muhaymin — collection of 3 bottles from customer which was due', 14, '2026-12-16 11:05:41'),
-(24, 2, 4, 'return_to_supplier', 14, NULL, 'rider', 'supplier', 0, 4, 'Empty bottles received from rider', 12, '2026-12-16 11:10:13');
+(24, 2, 4, 'return_to_supplier', 14, NULL, 'rider', 'supplier', 0, 4, 'Empty bottles received from rider', 12, '2026-12-16 11:10:13'),
+(25, 2, 4, 'issue_to_rider', 14, NULL, 'supplier', 'rider', 1, 0, 'Full bottles issued to rider', 12, '2026-12-16 11:54:18'),
+(26, 2, 4, 'delivery', 14, 8, 'rider', 'rider', -1, 0, 'Delivered through order WS-20261216-37BFC4', 14, '2026-12-16 11:59:41');
 
 -- --------------------------------------------------------
 
@@ -482,7 +531,7 @@ CREATE TABLE IF NOT EXISTS `supplier_inventory` (
 --
 
 INSERT INTO `supplier_inventory` (`id`, `supplier_id`, `product_id`, `full_bottles`, `empty_bottles`, `updated_at`) VALUES
-(4, 2, 4, 3, 14, '2026-12-16 11:10:13'),
+(4, 2, 4, 2, 14, '2026-12-16 11:54:18'),
 (5, 2, 5, 10, 10, '2026-12-16 09:08:19'),
 (6, 2, 6, 10, 10, '2026-12-16 09:08:23'),
 (7, 2, 7, 10, 10, '2026-12-16 09:08:27');
