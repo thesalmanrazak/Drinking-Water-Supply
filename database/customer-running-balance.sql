@@ -32,7 +32,7 @@ SELECT supplier_id, customer_id, id, 'charge', total,
        CONCAT('Opening balance from order ', order_number),
        CONCAT('order:', id), created_at
 FROM orders
-WHERE order_status <> 'cancelled' AND total > 0;
+WHERE order_status = 'delivered' AND total > 0;
 
 -- Backfill payments already verified as received.
 INSERT IGNORE INTO customer_account_transactions
