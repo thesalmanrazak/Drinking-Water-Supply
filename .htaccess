@@ -1,0 +1,15 @@
+Options -Indexes
+
+# Protect configuration and internal PHP files
+<IfModule mod_authz_core.c>
+    <FilesMatch "^(database|session|functions|auth-check|role-check)\.php$">
+        Require all denied
+    </FilesMatch>
+</IfModule>
+
+# Prevent direct access to sensitive directories
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    RewriteRule ^(config|includes)/ - [F,L]
+</IfModule>
