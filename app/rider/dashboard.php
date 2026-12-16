@@ -846,6 +846,9 @@ button, input {
     margin-bottom: 10px;
 }
 
+.avatar img { width:100%; height:100%; object-fit:cover; border-radius:50%; display:block; }
+.account-profile-image { width:104px; height:104px; object-fit:cover; border-radius:50%; display:block; margin:0 0 18px; }
+
 .avatar {
     width: 38px;
     height: 38px;
