@@ -571,7 +571,7 @@ function customer_status_label($status) {
                                            min="1" max="100" value="1" required>
                                 </div>
                                 <div class="field">
-                                    <label>Empty bottles returned</label>
+                                    <label>Empty bottles returned (same size)</label>
                                     <input type="number" name="empty_bottles[]" class="empty-input"
                                            min="0" max="1" value="0" required>
                                 </div>
@@ -637,7 +637,7 @@ function customer_status_label($status) {
 
                 <div class="checkout-note">
                     <strong>Bottle deposit information</strong>
-                    <p>Deposit is calculated for bottles without a returned empty bottle of the same selected size. Final amount is confirmed by the supplier.</p>
+                    <p>Enter how many empty bottles of this same size you will return. Your existing bottle balance is reduced by those returns first; a deposit is added only if the new delivery exceeds the bottles you still hold.</p>
                 </div>
 
                 <button type="submit" class="primary-btn full-btn" <?= !$addresses ? 'disabled' : '' ?>>
