@@ -575,9 +575,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $_SESSION['user_name'] = $name;
 
+            // Also save a selected image submitted with the Save Profile form.
+            $upload = $_FILES['profile_image'] ?? [];
+            $hasSelectedImage = isset($upload['error']) && $upload['error'] !== UPLOAD_ERR_NO_FILE;
+            if ($hasSelectedImage) {
+                profile_image_upload($pdo, $rider_id, 'rider', $supplier_id, $upload);
+            }
+
+            $successMessage = $hasSelectedImage
+                ? 'Profile and picture updated successfully.'
+                : 'Profile updated successfully.';
+
             redirect(
                 'app/rider/dashboard.php?tab=profile&success=' .
-                urlencode('Profile updated successfully.')
+                urlencode($successMessage)
             );
         }
 
@@ -1631,40 +1642,29 @@ button, input {
                     <?php if (!empty($rider['profile_image'])): ?>
                         <img class="account-profile-image" src="<?= e(profile_image_url($rider['profile_image'], $rider_id)) ?>" alt="Your profile picture">
                     <?php endif; ?>
-                    <form method="POST" enctype="multipart/form-data" action="<?= e(rider_url('profile')) ?>" style="margin-bottom:24px;">
+                    <form method="POST" enctype="multipart/form-data" action="<?= e(rider_url('profile')) ?>">
+
                         <input type="hidden" name="csrf_token" value="<?= e(csrf_token()) ?>">
-                        <input type="hidden" name="action" value="upload_profile_image">
+                        <input type="hidden" name="action" value="update_profile">
+
                         <div class="form-group">
                             <label>Choose image (JPG, PNG or WebP · max 5 MB)</label>
-                            <input type="file" name="profile_image" accept="image/jpeg,image/png,image/webp" required>
+                            <input type="file" name="profile_image" accept="image/jpeg,image/png,image/webp">
                         </div>
-                        <button class="btn btn-primary" type="submit">Upload profile picture</button>
-                    </form>
-
-                    <form method="POST" action="<?= e(rider_url('profile')) ?>">
-
-                        <input type="hidden" name="csrf_token"
-                               value="<?= e(csrf_token()) ?>">
-
-                        <input type="hidden" name="action"
-                               value="update_profile">
 
                         <div class="form-group">
                             <label>Full Name</label>
-                            <input type="text" name="name"
-                                   value="<?= e($rider['name']) ?>" required>
+                            <input type="text" name="name" value="<?= e($rider['name']) ?>" required>
                         </div>
 
                         <div class="form-group">
                             <label>Phone Number</label>
-                            <input type="text" name="phone"
-                                   value="<?= e($rider['phone']) ?>" required>
+                            <input type="text" name="phone" value="<?= e($rider['phone']) ?>" required>
                         </div>
 
                         <div class="form-group">
                             <label>Email Address</label>
-                            <input type="email" name="email"
-                                   value="<?= e($rider['email']) ?>">
+                            <input type="email" name="email" value="<?= e($rider['email']) ?>">
                         </div>
 
                         <button class="btn btn-primary" type="submit">
