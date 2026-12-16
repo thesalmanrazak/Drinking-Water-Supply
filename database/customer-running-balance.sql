@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS customer_account_transactions (
     KEY idx_account_type (entry_type)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Backfill order charges. Cancelled orders are excluded.
+-- Backfill charges for completed deliveries only.
 INSERT IGNORE INTO customer_account_transactions
     (supplier_id, customer_id, order_id, entry_type, amount, notes, transaction_key, created_at)
 SELECT supplier_id, customer_id, id, 'charge', total,
