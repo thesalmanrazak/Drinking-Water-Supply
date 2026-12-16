@@ -102,8 +102,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             /* Lock and validate the order */
 
             $stmt = $pdo->prepare("
-                SELECT id, customer_id, order_number, payment_method, payment_status
-                FROM orders
+                SELECT o.id, o.customer_id, o.order_number, o.payment_method, o.payment_status,
+                       c.credit_allowed
+                FROM orders o
+                INNER JOIN customers c ON c.id = o.customer_id
                 WHERE id = ?
                 AND rider_id = ?
                 AND supplier_id = ?
@@ -130,6 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (
                 $order['payment_method'] === 'cash' &&
                 $order['payment_status'] !== 'paid' &&
+                (int)$order['credit_allowed'] !== 1 &&
                 !$cash_collected
             ) {
                 throw new Exception(
@@ -346,8 +349,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (
                 $order['payment_method'] === 'cash' &&
-                $cash_collected
+                $cash_collected &&
+                $order['payment_status'] !== 'paid'
             ) {
+
+                $accountPayment = $pdo->prepare("
+                    INSERT INTO customer_account_transactions
+                    (supplier_id, customer_id, order_id, entry_type, amount,
+                     payment_method, notes, received_by, transaction_key)
+                    SELECT supplier_id, customer_id, id, 'payment', total,
+                           'cash', CONCAT('Cash collected by rider ', ?), ?,
+                           CONCAT('order-cash:', id)
+                    FROM orders
+                    WHERE id = ? AND supplier_id = ?
+                    ON DUPLICATE KEY UPDATE transaction_key = VALUES(transaction_key)
+                ");
+                $accountPayment->execute([$rider_id, $rider_id, $order_id, $supplier_id]);
 
                 $paymentStmt = $pdo->prepare("
                     UPDATE payments
@@ -586,6 +603,7 @@ $orderSql = "
     SELECT
         o.*,
         c.user_id AS customer_user_id,
+        c.credit_allowed,
         u.name AS customer_name,
         u.phone AS customer_phone,
         u.email AS customer_email
@@ -1828,8 +1846,11 @@ button, input {
                                                 <input type="checkbox"
                                                        name="cash_collected"
                                                        value="1"
-                                                       required>
+                                                       <?= (int)($order['credit_allowed'] ?? 0) === 1 ? '' : 'required' ?>>
                                                 Cash collected from customer
+                                                <?php if ((int)($order['credit_allowed'] ?? 0) === 1): ?>
+                                                    <small style="display:block;color:#64748b;">Leave unchecked to add this order to the customer's running balance.</small>
+                                                <?php endif; ?>
                                             </label>
 
                                         <?php endif; ?>
